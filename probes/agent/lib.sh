@@ -284,7 +284,7 @@ kit_trace_wait_ebpf() {
 # kit_tree_left LIST: print the pids of LIST ("PID<tab>START" lines) that
 # run and still have that start time, on one line.
 kit_tree_left() {
-  printf '%s' "$1" | while IFS='	' read -r _tp _ts; do
+  printf '%s\n' "$1" | while IFS='	' read -r _tp _ts; do
     [ -n "$_tp" ] && [ -n "$_ts" ] || continue
     kit_pid_live "$_tp" && [ "$(kit_pid_start "$_tp")" = "$_ts" ] && printf '%s ' "$_tp"
   done | sed 's/ $//'

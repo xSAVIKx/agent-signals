@@ -469,6 +469,7 @@ fi
 # kit_tree_left keeps a pid only while it has its start time.
 sleep 30 &
 tl=$!
+bg_pid "$tl"
 tl_list=$(. "$ROOT/probes/agent/lib.sh" && printf '%s\t%s\n%s\t%s\n' "$tl" "$(kit_pid_start "$tl")" 999999999 "x")
 if [ "$(. "$ROOT/probes/agent/lib.sh" && kit_tree_left "$tl_list")" = "$tl" ]; then
   pass "kit_tree_left: a live pid with its start time"
