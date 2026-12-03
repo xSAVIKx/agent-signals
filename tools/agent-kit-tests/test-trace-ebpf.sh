@@ -455,4 +455,39 @@ expect_code "no ebpf: start and stop exit 0" 0 "$rc"
 [ "$rc" = 0 ] || sed 's/^/  | /' "$T/s2"
 if [ ! -e "$T/kt2/hangup.tsv" ]; then pass "no ebpf: no hangup.tsv"; else fail "no ebpf: no hangup.tsv" "it exists"; fi
 
+# kit_pid_live sees a process of another account. pid 1 runs as root, and
+# "kill -0 1" of a user fails with EPERM.
+if [ "$(id -u)" = 0 ]; then
+  pass "kit_pid_live sees a process of root (skipped: the account is root)"
+elif ! ps -p 1 >/dev/null 2>&1; then
+  pass "kit_pid_live sees a process of root (skipped: ps shows no process of other accounts)"
+elif (. "$ROOT/probes/agent/lib.sh" && kit_pid_live 1); then
+  pass "kit_pid_live sees a process of root"
+else
+  fail "kit_pid_live sees a process of root" "pid 1 is not live"
+fi
+# kit_tree_left keeps a pid only while it has its start time.
+sleep 30 &
+tl=$!
+bg_pid "$tl"
+tl_list=$(. "$ROOT/probes/agent/lib.sh" && printf '%s\t%s\n%s\t%s\n' "$tl" "$(kit_pid_start "$tl")" 999999999 "x")
+if [ "$(. "$ROOT/probes/agent/lib.sh" && kit_tree_left "$tl_list")" = "$tl" ]; then
+  pass "kit_tree_left: a live pid with its start time"
+else
+  fail "kit_tree_left: a live pid with its start time" "$(. "$ROOT/probes/agent/lib.sh" && kit_tree_left "$tl_list")"
+fi
+tl_other=$(printf '%s\t%s\n' "$tl" "Thu Jan  1 00:00:00 1970")
+if [ -z "$(. "$ROOT/probes/agent/lib.sh" && kit_tree_left "$tl_other")" ]; then
+  pass "kit_tree_left: a pid with another start time is not left"
+else
+  fail "kit_tree_left: a pid with another start time is not left" "listed"
+fi
+kill "$tl" 2>/dev/null
+wait "$tl" 2>/dev/null
+if (. "$ROOT/probes/agent/lib.sh" && kit_pid_live 999999999); then
+  fail "kit_pid_live: no such pid" "live"
+else
+  pass "kit_pid_live: no such pid"
+fi
+
 done_tests

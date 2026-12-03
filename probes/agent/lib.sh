@@ -204,9 +204,12 @@ kit_trace_end_step() {
 
 # kit_pid_live PID: true when the process runs and is not a zombie. A
 # child that ended and that its parent did not wait for yet is a zombie,
-# and "kill -0" still works on it.
+# and "kill -0" still works on it. It reads only ps: "kill -0" fails with
+# EPERM on a process of root, for example bpftrace, and on sudo while sudo
+# checks its policy with the real user id of root. Then the ready check of
+# the ebpf check saw a running bpftrace as ended ("bpftrace-failed").
 kit_pid_live() {
-  kit_pid_runs "$1" || return 1
+  case $1 in '' | *[!0-9]*) return 1 ;; esac
   case $(ps -o stat= -p "$1" 2>/dev/null | tr -d ' ') in
     '' | Z*) return 1 ;;
   esac
@@ -249,29 +252,42 @@ kit_trace_wait_ebpf() {
       _wn=$((_wn + 1))
     done
     if kit_pid_ours "$_wr" "$_wp" && kit_pid_live "$_wp"; then
-      _wt=$(kit_pid_tree "$_wp")
+      # The tree, with the start time of each pid: "sudo kill" goes only
+      # to a pid that still has this start time, never to a new process
+      # of root that got the same pid again.
+      _wt=
+      for _wq in $(kit_pid_tree "$_wp"); do
+        _wt="$_wt$_wq	$(kit_pid_start "$_wq")
+"
+      done
       echo "kit: bpftrace did not stop in 10 s, so the kit stops it: $_wp" >&2
       kill "$_wp" 2>/dev/null
       sleep 2
-      _wl=
-      for _wq in $_wt; do kit_pid_live "$_wq" && _wl="$_wl $_wq"; done
+      _wl=$(kit_tree_left "$_wt")
       if [ -n "$_wl" ]; then
         # shellcheck disable=SC2086
         sudo -n kill -TERM $_wl </dev/null >/dev/null 2>&1
         sleep 2
-        _wl=
-        for _wq in $_wt; do kit_pid_live "$_wq" && _wl="$_wl $_wq"; done
+        _wl=$(kit_tree_left "$_wt")
         # shellcheck disable=SC2086
         [ -z "$_wl" ] || sudo -n kill -KILL $_wl </dev/null >/dev/null 2>&1
-        _wl=
-        for _wq in $_wt; do kit_pid_live "$_wq" && _wl="$_wl $_wq"; done
-        [ -z "$_wl" ] || echo "kit: bpftrace still runs as root, stop it by hand: sudo kill$_wl" >&2
+        _wl=$(kit_tree_left "$_wt")
+        [ -z "$_wl" ] || echo "kit: bpftrace still runs as root, stop it by hand: sudo kill $_wl" >&2
       fi
     fi
     wait "$_wp" 2>/dev/null
     rm -f "$_wf"
   done
   return 0
+}
+
+# kit_tree_left LIST: print the pids of LIST ("PID<tab>START" lines) that
+# run and still have that start time, on one line.
+kit_tree_left() {
+  printf '%s\n' "$1" | while IFS='	' read -r _tp _ts; do
+    [ -n "$_tp" ] && [ -n "$_ts" ] || continue
+    kit_pid_live "$_tp" && [ "$(kit_pid_start "$_tp")" = "$_ts" ] && printf '%s ' "$_tp"
+  done | sed 's/ $//'
 }
 
 # kit_trace_end_labels RUN LABEL...: stop the pids of RUN/pids/ with one of
