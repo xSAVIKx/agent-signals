@@ -455,4 +455,21 @@ expect_code "no ebpf: start and stop exit 0" 0 "$rc"
 [ "$rc" = 0 ] || sed 's/^/  | /' "$T/s2"
 if [ ! -e "$T/kt2/hangup.tsv" ]; then pass "no ebpf: no hangup.tsv"; else fail "no ebpf: no hangup.tsv" "it exists"; fi
 
+# kit_pid_live sees a process of another account. pid 1 runs as root, and
+# "kill -0 1" of a user fails with EPERM.
+if [ "$(id -u)" = 0 ]; then
+  pass "kit_pid_live sees a process of root (skipped: the account is root)"
+elif ! ps -p 1 >/dev/null 2>&1; then
+  pass "kit_pid_live sees a process of root (skipped: ps shows no process of other accounts)"
+elif (. "$ROOT/probes/agent/lib.sh" && kit_pid_live 1); then
+  pass "kit_pid_live sees a process of root"
+else
+  fail "kit_pid_live sees a process of root" "pid 1 is not live"
+fi
+if (. "$ROOT/probes/agent/lib.sh" && kit_pid_live 999999999); then
+  fail "kit_pid_live: no such pid" "live"
+else
+  pass "kit_pid_live: no such pid"
+fi
+
 done_tests

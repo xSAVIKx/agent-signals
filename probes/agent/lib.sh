@@ -204,9 +204,12 @@ kit_trace_end_step() {
 
 # kit_pid_live PID: true when the process runs and is not a zombie. A
 # child that ended and that its parent did not wait for yet is a zombie,
-# and "kill -0" still works on it.
+# and "kill -0" still works on it. It reads only ps: "kill -0" fails with
+# EPERM on a process of root, for example bpftrace, and on sudo while sudo
+# checks its policy with the real user id of root. Then the ready check of
+# the ebpf check saw a running bpftrace as ended ("bpftrace-failed").
 kit_pid_live() {
-  kit_pid_runs "$1" || return 1
+  case $1 in '' | *[!0-9]*) return 1 ;; esac
   case $(ps -o stat= -p "$1" 2>/dev/null | tr -d ' ') in
     '' | Z*) return 1 ;;
   esac
