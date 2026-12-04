@@ -121,6 +121,6 @@ jobs:
           enable-cache: false
       - name: Driver test
         run: |
-          command -v tmux >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q tmux; }
+          command -v tmux >/dev/null || { sh tools/ci-apt-install.sh tmux; }
           uv run --no-project --python 3.12 --with pyte==0.8.2 --with wcwidth==0.9.4 \
             python -m unittest discover -s scenarios/tests -v

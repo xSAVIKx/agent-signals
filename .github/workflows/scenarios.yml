@@ -131,7 +131,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             brew install tmux
           else
-            sudo apt-get update -q && sudo apt-get install -y -q tmux
+            sh tools/ci-apt-install.sh tmux
           fi
       - name: Add the user folders to PATH
         run: |
@@ -531,7 +531,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             brew install tmux
           else
-            sudo apt-get update -q && sudo apt-get install -y -q tmux
+            sh tools/ci-apt-install.sh tmux
           fi
       - name: Add the user folders to PATH
         run: echo "$HOME/.local/bin" >>"$GITHUB_PATH"
@@ -915,7 +915,7 @@ jobs:
             if [ "$RUNNER_OS" = macOS ]; then
               brew install tmux >/dev/null
             else
-              sudo apt-get update -q >/dev/null && sudo apt-get install -y -q tmux >/dev/null
+              sh tools/ci-apt-install.sh tmux >/dev/null
             fi
           fi
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
