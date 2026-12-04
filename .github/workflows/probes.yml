@@ -74,7 +74,9 @@ jobs:
             shard: 4/4
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'ubuntu-slim' }}
-    timeout-minutes: 30
+    # A job takes about 20 min. On 2026-12-03 one ubuntu-24.04-arm job
+    # took more than 30 min with no hung test.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,7 +126,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             brew install tmux
           else
-            sudo apt-get update -q && sudo apt-get install -y -q tmux
+            sh tools/ci-apt-install.sh tmux
           fi
       - name: Agent kit test
         env:
@@ -185,7 +187,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             command -v tmux >/dev/null || brew install tmux
           else
-            sudo apt-get update -q && sudo apt-get install -y -q tmux $APT
+            sh tools/ci-apt-install.sh tmux $APT
           fi
       - name: Kit tests with the shell
         env:
@@ -221,7 +223,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install tmux
-        run: sudo apt-get update -q && sudo apt-get install -y -q tmux
+        run: sh tools/ci-apt-install.sh tmux
       - name: Install bpftrace 0.27.1
         run: |
           case $(uname -m) in
