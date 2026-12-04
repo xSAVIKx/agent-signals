@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.2](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.28.1...corpus-v0.28.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* give the ConPTY screen an alternate screen, as in tmux ([#235](https://github.com/xSAVIKx/agent-signals/issues/235)) ([e1cee9a](https://github.com/xSAVIKx/agent-signals/commit/e1cee9ae41a17117791b0c11817fc954d816c890))
+* **kit:** see a process of root as live in kit_pid_live ([#237](https://github.com/xSAVIKx/agent-signals/issues/237)) ([a1d7972](https://github.com/xSAVIKx/agent-signals/commit/a1d7972f0de237d3a4aafeb9df4cb6719ac7c777))
+
 ## [0.28.1](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.28.0...corpus-v0.28.1) (2026-11-22)
 
 
