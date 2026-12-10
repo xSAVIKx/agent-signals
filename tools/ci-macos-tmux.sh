@@ -45,7 +45,7 @@ get "https://github.com/libevent/libevent/releases/download/release-$LIBEVENT_V/
 
 get "https://github.com/tmux/tmux/releases/download/$TMUX_V/tmux-$TMUX_V.tar.gz" "$TMUX_SHA" tmux.tar.gz
 (cd "$w/tmux-$TMUX_V" && PKG_CONFIG=false CPPFLAGS="-I$dep/include" LDFLAGS="-L$dep/lib" \
-  ./configure -q --enable-utf8proc --prefix="$w/out" && make -s -j"$jobs") >"$w/tmux.log" 2>&1 ||
+  ./configure -q --enable-utf8proc --disable-jemalloc --prefix="$w/out" && make -s -j"$jobs") >"$w/tmux.log" 2>&1 ||
   { tail -40 "$w/tmux.log"; exit 1; }
 cp "$w/tmux-$TMUX_V/tmux" "$HOME/.local/bin/tmux"
 "$HOME/.local/bin/tmux" -V
