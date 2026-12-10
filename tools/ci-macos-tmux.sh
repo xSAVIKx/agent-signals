@@ -1,0 +1,52 @@
+#!/bin/sh
+# Install tmux on a macOS CI runner. On arm64, Homebrew installs a bottle.
+# On x86_64, Homebrew has no bottles since September 2026 and builds tmux
+# and its dependencies from source, which took more than 38 min on
+# 2026-12-10. So on x86_64 this script builds tmux, libevent and utf8proc
+# from release archives with fixed SHA-256 sums. It installs tmux to
+# ~/.local/bin and adds that folder to GITHUB_PATH.
+# Run: sh tools/ci-macos-tmux.sh
+set -eu
+if command -v tmux >/dev/null; then exit 0; fi
+if [ "$(uname -m)" != x86_64 ]; then
+  brew install tmux
+  exit 0
+fi
+
+TMUX_V=3.8
+LIBEVENT_V=2.1.13-stable
+UTF8PROC_V=2.12.0
+TMUX_SHA=e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e
+LIBEVENT_SHA=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
+UTF8PROC_SHA=a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb
+
+w=$(mktemp -d)
+trap 'rm -rf "${w:?}"' EXIT
+dep=$w/dep
+mkdir -p "$dep/include" "$dep/lib" "$HOME/.local/bin"
+jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 2)
+
+get() { # URL SHA256 FILE
+  curl -fsSL --retry 3 -o "$w/$3" "$1"
+  echo "$2  $w/$3" | shasum -a 256 -c - >/dev/null
+  tar -xzf "$w/$3" -C "$w"
+}
+
+get "https://github.com/JuliaStrings/utf8proc/releases/download/v$UTF8PROC_V/utf8proc-$UTF8PROC_V.tar.gz" \
+  "$UTF8PROC_SHA" utf8proc.tar.gz
+(cd "$w/utf8proc-$UTF8PROC_V" && cc -O2 -c utf8proc.c -o utf8proc.o && ar rcs "$dep/lib/libutf8proc.a" utf8proc.o &&
+  cp utf8proc.h "$dep/include/")
+
+get "https://github.com/libevent/libevent/releases/download/release-$LIBEVENT_V/libevent-$LIBEVENT_V.tar.gz" \
+  "$LIBEVENT_SHA" libevent.tar.gz
+(cd "$w/libevent-$LIBEVENT_V" && ./configure -q --prefix="$dep" --disable-shared --disable-openssl \
+  --disable-samples --disable-libevent-regress && make -s -j"$jobs" && make -s install) >"$w/libevent.log" 2>&1 ||
+  { tail -40 "$w/libevent.log"; exit 1; }
+
+get "https://github.com/tmux/tmux/releases/download/$TMUX_V/tmux-$TMUX_V.tar.gz" "$TMUX_SHA" tmux.tar.gz
+(cd "$w/tmux-$TMUX_V" && PKG_CONFIG=false CPPFLAGS="-I$dep/include" LDFLAGS="-L$dep/lib" \
+  ./configure -q --enable-utf8proc --prefix="$w/out" && make -s -j"$jobs") >"$w/tmux.log" 2>&1 ||
+  { tail -40 "$w/tmux.log"; exit 1; }
+cp "$w/tmux-$TMUX_V/tmux" "$HOME/.local/bin/tmux"
+"$HOME/.local/bin/tmux" -V
+if [ -n "${GITHUB_PATH:-}" ]; then echo "$HOME/.local/bin" >>"$GITHUB_PATH"; fi
