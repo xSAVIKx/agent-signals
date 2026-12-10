@@ -4,7 +4,9 @@
 # and its dependencies from source, which took more than 38 min on
 # 2026-12-10. So on x86_64 this script builds tmux, libevent and utf8proc
 # from release archives with fixed SHA-256 sums. It installs tmux to
-# ~/.local/bin and adds that folder to GITHUB_PATH.
+# /usr/local/bin, the folder of Homebrew on x86_64, which is in PATH. A
+# path outside the home folder keeps the "tool: tmux" line of kit doctor
+# the same as with Homebrew.
 # Run: sh tools/ci-macos-tmux.sh
 set -eu
 if command -v tmux >/dev/null; then exit 0; fi
@@ -23,7 +25,7 @@ UTF8PROC_SHA=a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb
 w=$(mktemp -d)
 trap 'rm -rf "${w:?}"' EXIT
 dep=$w/dep
-mkdir -p "$dep/include" "$dep/lib" "$HOME/.local/bin"
+mkdir -p "$dep/include" "$dep/lib"
 jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 2)
 
 get() { # URL SHA256 FILE
@@ -47,6 +49,5 @@ get "https://github.com/tmux/tmux/releases/download/$TMUX_V/tmux-$TMUX_V.tar.gz"
 (cd "$w/tmux-$TMUX_V" && PKG_CONFIG=false CPPFLAGS="-I$dep/include" LDFLAGS="-L$dep/lib" \
   ./configure -q --enable-utf8proc --disable-jemalloc --prefix="$w/out" && make -s -j"$jobs") >"$w/tmux.log" 2>&1 ||
   { tail -40 "$w/tmux.log"; exit 1; }
-cp "$w/tmux-$TMUX_V/tmux" "$HOME/.local/bin/tmux"
-"$HOME/.local/bin/tmux" -V
-if [ -n "${GITHUB_PATH:-}" ]; then echo "$HOME/.local/bin" >>"$GITHUB_PATH"; fi
+sudo install -m 0755 "$w/tmux-$TMUX_V/tmux" /usr/local/bin/tmux
+/usr/local/bin/tmux -V
