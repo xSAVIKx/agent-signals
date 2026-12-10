@@ -112,8 +112,15 @@ if ($Group -eq 'a') {
   Write-Output "install Junie CLI: exit $rc"
   Add-ToPath "$HOME\.local\bin"
 } else {
+  # On Windows arm64, PyPI has no wheel for some dependencies (cryptography
+  # before 51, grpcio, hf-xet). uv then builds them from source, the build
+  # fails after up to 20 min, and on 2026-12-07 and 2026-12-10 the job
+  # stopped at its time limit. With --no-build such an install fails at
+  # once and names the package that has no wheel.
+  $noBuild = @()
+  if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { $noBuild = @('--no-build') }
   foreach ($p in $uv) {
-    Install-Step "uv tool install $p" { & uv tool install --python 3.12 $p }
+    Install-Step "uv tool install $p" { & uv tool install --python 3.12 @noBuild $p }
   }
   Add-ToPath "$HOME\.local\bin"
   # The Goose script of the block/goose repository. It installs the x64
