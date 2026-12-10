@@ -30,7 +30,7 @@ jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 2)
 
 get() { # URL SHA256 FILE
   curl -fsSL --retry 3 -o "$w/$3" "$1"
-  echo "$2  $w/$3" | shasum -a 256 -c - >/dev/null
+  echo "$2  $w/$3" | shasum -a 256 -c - >/dev/null || { echo "ci-macos-tmux: bad SHA-256 sum of $1" >&2; exit 1; }
   tar -xzf "$w/$3" -C "$w"
 }
 
@@ -43,11 +43,11 @@ get "https://github.com/libevent/libevent/releases/download/release-$LIBEVENT_V/
   "$LIBEVENT_SHA" libevent.tar.gz
 (cd "$w/libevent-$LIBEVENT_V" && ./configure -q --prefix="$dep" --disable-shared --disable-openssl \
   --disable-samples --disable-libevent-regress && make -s -j"$jobs" && make -s install) >"$w/libevent.log" 2>&1 ||
-  { tail -40 "$w/libevent.log"; exit 1; }
+  { tail -40 "$w/libevent.log" >&2; exit 1; }
 
 get "https://github.com/tmux/tmux/releases/download/$TMUX_V/tmux-$TMUX_V.tar.gz" "$TMUX_SHA" tmux.tar.gz
 (cd "$w/tmux-$TMUX_V" && PKG_CONFIG=false CPPFLAGS="-I$dep/include" LDFLAGS="-L$dep/lib" \
-  ./configure -q --enable-utf8proc --disable-jemalloc --prefix="$w/out" && make -s -j"$jobs") >"$w/tmux.log" 2>&1 ||
-  { tail -40 "$w/tmux.log"; exit 1; }
+  ./configure -q --enable-utf8proc --disable-jemalloc && make -s -j"$jobs") >"$w/tmux.log" 2>&1 ||
+  { tail -40 "$w/tmux.log" >&2; exit 1; }
 sudo install -m 0755 "$w/tmux-$TMUX_V/tmux" /usr/local/bin/tmux
 /usr/local/bin/tmux -V
