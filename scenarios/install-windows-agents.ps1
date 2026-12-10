@@ -56,6 +56,7 @@ function Install-Step([string]$Name, [scriptblock]$Body) {
   Write-Output "::group::$Name"
   $text = (& $Body 2>&1 | Out-String)
   $rc = $LASTEXITCODE
+  $script:stepRc = $rc
   [Console]::Out.Write((Invoke-Scrub $text $scrub.HomeDir $scrub.User $scrub.HostName).Text)
   Write-Output '::endgroup::'
   Write-Output "install $Name`: exit $rc"
@@ -112,15 +113,24 @@ if ($Group -eq 'a') {
   Write-Output "install Junie CLI: exit $rc"
   Add-ToPath "$HOME\.local\bin"
 } else {
-  # On Windows arm64, PyPI has no wheel for some dependencies (cryptography
-  # before 51, grpcio, hf-xet). uv then builds them from source, the build
-  # fails after up to 20 min, and on 2026-12-07 and 2026-12-10 the job
-  # stopped at its time limit. With --no-build such an install fails at
-  # once and names the package that has no wheel.
-  $noBuild = @()
-  if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { $noBuild = @('--no-build') }
+  # On Windows arm64, PyPI has no wheel for some dependencies. uv then
+  # builds them from source. The builds of grpcio (openhands) and hf-xet
+  # (aider-chat) fail after up to 20 min, and on 2026-12-07 and 2026-12-10
+  # the job stopped at its time limit. So on arm64 uv first tries with
+  # wheels only (measured 2026-12-10: mistral-vibe installs in 12 s). If
+  # that fails, uv tries again with builds, but not of grpcio and hf-xet
+  # (gptme needs a build of tiktoken).
+  $arm = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64'
   foreach ($p in $uv) {
-    Install-Step "uv tool install $p" { & uv tool install --python 3.12 @noBuild $p }
+    if ($arm) {
+      Install-Step "uv tool install --no-build $p" { & uv tool install --python 3.12 --no-build $p }
+      if ($script:stepRc -eq 0) { continue }
+      Install-Step "uv tool install $p" {
+        & uv tool install --python 3.12 --no-build-package grpcio --no-build-package hf-xet $p
+      }
+    } else {
+      Install-Step "uv tool install $p" { & uv tool install --python 3.12 $p }
+    }
   }
   Add-ToPath "$HOME\.local\bin"
   # The Goose script of the block/goose repository. It installs the x64
