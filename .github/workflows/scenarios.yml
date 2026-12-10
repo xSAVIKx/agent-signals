@@ -129,7 +129,7 @@ jobs:
         run: |
           if command -v tmux >/dev/null; then exit 0; fi
           if [ "$RUNNER_OS" = macOS ]; then
-            brew install tmux
+            sh tools/ci-macos-tmux.sh
           else
             sh tools/ci-apt-install.sh tmux
           fi
@@ -529,7 +529,7 @@ jobs:
         run: |
           if command -v tmux >/dev/null; then exit 0; fi
           if [ "$RUNNER_OS" = macOS ]; then
-            brew install tmux
+            sh tools/ci-macos-tmux.sh
           else
             sh tools/ci-apt-install.sh tmux
           fi
@@ -913,7 +913,7 @@ jobs:
         run: |
           if ! command -v tmux >/dev/null; then
             if [ "$RUNNER_OS" = macOS ]; then
-              brew install tmux >/dev/null
+              sh tools/ci-macos-tmux.sh >/dev/null
             else
               sh tools/ci-apt-install.sh tmux >/dev/null
             fi

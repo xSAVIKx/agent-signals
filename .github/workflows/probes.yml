@@ -127,7 +127,7 @@ jobs:
         run: |
           if command -v tmux >/dev/null; then exit 0; fi
           if [ "$RUNNER_OS" = macOS ]; then
-            brew install tmux
+            sh tools/ci-macos-tmux.sh
           else
             sh tools/ci-apt-install.sh tmux
           fi
@@ -188,7 +188,7 @@ jobs:
           APT: ${{ matrix.apt }}
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            command -v tmux >/dev/null || brew install tmux
+            sh tools/ci-macos-tmux.sh
           else
             sh tools/ci-apt-install.sh tmux $APT
           fi
