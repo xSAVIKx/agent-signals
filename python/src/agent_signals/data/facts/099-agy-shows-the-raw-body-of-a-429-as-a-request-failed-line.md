@@ -7,9 +7,9 @@ x64). The TUI ran in a private tmux server (120 x 40) with a throwaway
 `HOME` and a throwaway work folder. agy used the gateway of the fake model
 with the wire protocol `openai` (`AGY_LLM_GATEWAY_URL`), and showed
 `Enterprise Gateway` in its header. The fake model of the kit
-(`probes/agent/fake-model.py`) answered on 127.0.0.1. The answers came
-from the fake model, not from the real service. Measured on: real
-machine.
+(`probes/agent/fake-model.py`) answered on the loopback address. The
+answers came from the fake model, not from the real service.
+Measured on: real machine.
 
 ## Method
 
@@ -62,8 +62,8 @@ machine.
 
 ## Use
 
-- agy reads no field of the 429 body. The screen shows the HTTP status and
-  the raw body. A tool can find this state with `request failed (code
+- With this fake answer, the screen showed the HTTP status and the raw
+  body. This fact did not measure whether agy reads a field of the body. A tool can find this state with `request failed (code
   429)` on the screen, or in the CLI log.
 - The transcript JSONL does not record the error. The conversation
   database and the CLI log do.

@@ -8,8 +8,9 @@ throwaway `CODEX_HOME` and a throwaway work folder. The model provider was
 the fake provider of the kit, with `requires_openai_auth = false` and a
 dummy key. There was no ChatGPT login. `TZ` was not set, so the local
 time was UTC. The fake model of the kit (`probes/agent/fake-model.py`)
-answered on 127.0.0.1. The answers came from the fake model, not from the
-real service. Measured on: real machine.
+answered on the loopback address. The answers came from the fake
+model, not from the real service.
+Measured on: real machine.
 
 ## Method
 
@@ -72,8 +73,10 @@ real service. Measured on: real machine.
 
 ## Use
 
-- The usage limit screen of Codex comes from the error body, also with no
-  ChatGPT login. A tool can find this state on the screen with
+- Codex showed the usage limit screen for a 429 with the
+  `usage_limit_reached` body and the `x-codex-*` headers together, also
+  with no ChatGPT login. This fact did not measure which of the two
+  causes the screen. A tool can find this state on the screen with
   `You’ve hit your usage limit` (with the typographic apostrophe U+2019),
   and in the rollout with `codex_error_info: "usage_limit_exceeded"` in
   `task_complete`.

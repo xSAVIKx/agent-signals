@@ -6,8 +6,9 @@
 interactive mode ran in a private tmux server (120 x 40) with a throwaway
 `HOME`, a throwaway `CLAUDE_CONFIG_DIR`, a throwaway work folder and the
 fake API key of the kit. The header line showed `API Usage Billing`. The
-fake model of the kit (`probes/agent/fake-model.py`) answered on
-127.0.0.1. The answers came from the fake model, not from the real API.
+fake model of the kit (`probes/agent/fake-model.py`) answered on the
+loopback address. The answers came from the fake model, not from the
+real API.
 Measured on: real machine.
 
 ## Method
