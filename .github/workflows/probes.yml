@@ -121,6 +121,9 @@ jobs:
         with:
           enable-cache: false
       - name: Install tmux
+        env:
+          # The 3 tries stay in the 15 min limit of ubuntu-slim.
+          CI_APT_LIMIT: 120
         run: |
           if command -v tmux >/dev/null; then exit 0; fi
           if [ "$RUNNER_OS" = macOS ]; then
