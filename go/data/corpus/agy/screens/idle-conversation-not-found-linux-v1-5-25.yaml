@@ -1,0 +1,29 @@
+schema: 1
+agent: agy
+agent_version: 1.5.25
+measured: 2026-12-11
+capture: plain
+pane: {cols: 80, rows: 24}
+provenance: measured-edited
+edits:
+  - the conversation ID in the first line (the UUID with all digits 0, which the test gave to --conversation) is replaced with <zero-uuid>, so that line is shorter
+  - the work folder of the test (a throwaway folder below the home of the account that ran the test) is replaced with /work/example on the line below the model name, so that line is shorter
+  - the tg-bridge capture has no newline at the end and no blank lines at the end (17 of 24 rows are in the file); this tool added one newline and did not add the blank lines back
+description: >-
+  agy started again in the same tmux pane with --conversation and an ID that agy did
+  not know (tmux respawn-pane -k). The first line is the warning that the
+  conversation was not found. Below it, agy draws a new start with an empty framed
+  box and "? for shortcuts". The pane was alive, and the next turn started a new
+  conversation with a new ID. Measured by the agy hook contract tests of the
+  tg-bridge project (tests/contract/test_agy_hooks_contract.py,
+  test_the_conversation_flag), not by the kit of this repository. Conditions: agy
+  1.5.25 on Linux, a new agy home made by the test (not a real home and no login),
+  the fake model agent-signals-fake-model built from agent-signals go/v0.20.0 (not a
+  real model), a private tmux server, tmux 3.5a, a pane of 80x24. The test asserted
+  the idle state with the agy reader of tg-bridge and saved the text that it
+  asserted. Fact 102 gives the details.
+expect:
+  state: IDLE
+  dialog: none
+  box_text: null
+facts: [102]

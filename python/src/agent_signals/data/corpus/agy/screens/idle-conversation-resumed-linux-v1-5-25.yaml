@@ -1,0 +1,29 @@
+schema: 1
+agent: agy
+agent_version: 1.5.25
+measured: 2026-12-11
+capture: plain
+pane: {cols: 80, rows: 24}
+provenance: measured-edited
+edits:
+  - the work folder of the test (a throwaway folder below the home of the account that ran the test) is replaced with /work/example on the line below the model name, so that line is shorter
+  - the UUID of the test marker in the prompt line is replaced with <uuid>, so that line is shorter
+  - the tg-bridge capture has no newline at the end; this tool added one newline
+description: >-
+  agy started again in the same tmux pane with --conversation and the ID of the
+  first turn (tmux respawn-pane -k). The screen shows the prompt and the answer of
+  the first turn, the notice "Conversation already open", and an empty framed box
+  with "? for shortcuts". The pane was alive, and the next turn kept the
+  conversation ID. Measured by the agy hook contract tests of the tg-bridge project
+  (tests/contract/test_agy_hooks_contract.py, test_the_conversation_flag), not by
+  the kit of this repository. Conditions: agy 1.5.25 on Linux, a new agy home made
+  by the test (not a real home and no login), the fake model
+  agent-signals-fake-model built from agent-signals go/v0.20.0 (not a real model),
+  a private tmux server, tmux 3.5a, a pane of 80x24. The test asserted the idle
+  state with the agy reader of tg-bridge and saved the text that it asserted.
+  Fact 102 gives the details.
+expect:
+  state: IDLE
+  dialog: none
+  box_text: null
+facts: [102]
