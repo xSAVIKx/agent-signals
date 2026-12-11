@@ -383,7 +383,9 @@ jobs:
               aider=aider openhands=openhands gptme=gptme vibe=vibe
               goose=goose interpreter=interpreter
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # On windows-11-arm, uv builds openhands from source: 28 min on
+    # 2026-12-10. The other jobs take less than 15 min.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
