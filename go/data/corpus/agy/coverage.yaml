@@ -94,3 +94,15 @@ verified:
       file name. Not checked: the screens that the kit saved with no check of
       the state (last, after Escape, after C-c), styled captures, and a pane
       narrower than 120 columns.
+  - version: 1.5.25
+    date: 2026-12-11
+    method: >-
+      the agy contract tests of the tg-bridge project (12 passed): capture-pane -p,
+      80x24, in a private tmux server (tmux 3.5a) on Linux, with a new agy home and
+      the fake model agent-signals-fake-model of go/v0.20.0
+    notes: >-
+      Covers 8 screens (trust, idle, busy, the command dialog, the file dialog, the
+      screens after Escape on the command dialog and on a held turn, and a write
+      with no dialog under always-proceed), fact 100. Not checked: a real model and a
+      real login, a real home, macOS and Windows, styled captures, and a pane of
+      120x40.

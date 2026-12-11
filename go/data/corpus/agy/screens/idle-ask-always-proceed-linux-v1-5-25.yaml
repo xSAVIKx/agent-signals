@@ -1,0 +1,26 @@
+schema: 1
+agent: agy
+agent_version: 1.5.25
+measured: 2026-12-11
+capture: plain
+pane: {cols: 80, rows: 24}
+provenance: measured-edited
+edits:
+  - the work folder of the test (a throwaway folder below the home of the account that ran the test) is replaced with /work/example on the line below the model name, so that line is shorter
+  - the tg-bridge capture has no newline at the end; this tool added one newline. The capture has all 24 rows, so no blank line was removed
+description: >-
+  The same write prompt and the same --settings ask rule as permission-write-linux-v1-5-25, but the
+  new home has toolPermission always-proceed in .gemini/antigravity-cli/settings.json. agy wrote the
+  file with no dialog: the screen shows "Edited 1 file (agent-signals-write.txt)", the reply of
+  the fake model, a framed empty box and "? for shortcuts". The test saw no PERMISSION screen.
+  Measured by the agy contract tests of the tg-bridge project (tests/contract/test_agy_contract.py
+  and tests/contract/test_agy_writes_contract.py, 12 passed), not by the kit of this repository.
+  Conditions: agy 1.5.25 on Linux, a new agy home made by the test (not a real home and no login),
+  the fake model agent-signals-fake-model built from agent-signals go/v0.20.0 (not a real model),
+  a private tmux server, tmux 3.5a, a pane of 80x24. The test asserted the state of the screen
+  with the agy reader of tg-bridge and saved the text that it asserted. Fact 100 gives the details.
+expect:
+  state: IDLE
+  dialog: none
+  box_text: null
+facts: [100]
