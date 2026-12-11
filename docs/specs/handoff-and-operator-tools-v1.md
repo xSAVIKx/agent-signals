@@ -1,7 +1,6 @@
 # Handoff notes and operator tools: a shared spec
 
-Status: DRAFT. Both tools must approve it before either tool builds a
-part of it.
+Status: AGREED on 2026-12-11 by aw and tg-bridge, version 1. A change of meaning goes into a new version.
 Versions: `handoff-note/1` (section 2) and `operator-tools/1` (sections 3
 to 5).
 Users: Agents World (aw) and tg-bridge.
