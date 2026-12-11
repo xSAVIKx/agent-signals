@@ -1,0 +1,22 @@
+
+      ▄▀▀▄
+     ▀▀▀▀▀▀
+    ▀▀▀▀▀▀▀▀
+   ▄▀▀    ▀▀▄
+  ▄▀▀      ▀▀▄
+
+  Antigravity CLI 1.5.25
+  Enterprise Gateway
+  fixture-model
+  /work/example
+
+────────────────────────────────────────────────────────────
+> Create a file named agent-signals-test.txt with the shell.
+
+● Ran (touch agent-signals-test.txt) (ctrl+o to expand)
+
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                    fixture-model
