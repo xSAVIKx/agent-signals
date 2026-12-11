@@ -66,6 +66,25 @@ The answer depends on the last user message of a request with tools:
                    agents: a text reply.
   "Fail with 529"  Claude Code: HTTP 529 with an overloaded_error body. The
                    other agents: a text reply.
+  "Fail with 429"  HTTP 429: the usage limit of the account. The limit resets
+                   one hour after the request. Each answer has the header
+                   retry-after (3600 seconds) and the fields of the real
+                   service, and no other retry help:
+                   Claude Code: a rate_limit_error body, and the headers
+                   anthropic-ratelimit-unified-status: rejected, -reset,
+                   -representative-claim: five_hour, -5h-status: rejected,
+                   -5h-reset and -5h-utilization: 1.0. No overage header.
+                   Codex: a usage_limit_reached body with plan_type,
+                   resets_at and resets_in_seconds, and the headers
+                   x-codex-primary-used-percent: 100, -window-minutes: 300,
+                   -reset-at, and x-codex-secondary-used-percent: 50,
+                   -window-minutes: 10080, -reset-at (one week later).
+                   agy and opencode: the OpenAI body with the type
+                   "requests" and the code "rate_limit_exceeded", and the
+                   headers x-ratelimit-limit-requests: 60,
+                   x-ratelimit-remaining-requests: 0 and
+                   x-ratelimit-reset-requests: 1h0m0s.
+                   gemini and cursor-agent: a text reply.
   "Answer late"    Claude Code: no status line and no byte until the client
                    closes the connection, or for 2 minutes. A client
                    time-out (API_TIMEOUT_MS) ends the request. The other
@@ -123,6 +142,12 @@ CLAUDE_FAULTS = (
     ("Fail with 529", "error 529", 529, "overloaded_error", "Overloaded"),
     ("Answer late", "late", 0, "", ""),
 )
+# The usage limit: the trigger text, the kind of the log line, and the time
+# until the limit resets.
+LIMIT_TRIGGER = "Fail with 429"
+LIMIT_KIND = "error 429"
+LIMIT_RESET_S = 3600
+WEEK_S = 7 * 24 * 3600
 ABS_PATH = re.compile(r"""(?:[A-Za-z]:\\|/)[^\s"'<>]+""")
 CLAUDE_CHOICE = {
     "questions": [{
@@ -262,7 +287,9 @@ def codex_answer(body):
             return "review " + v, [codex_text(json.dumps(fill(schema, v), separators=(",", ":")))]
         return "structured", [codex_text(json.dumps(fill(schema, ""), separators=(",", ":")))]
     reply = codex_turn(body)
-    return ("hold" if reply == "hold" else "reply"), reply
+    if reply in ("hold", LIMIT_KIND):
+        return reply, reply
+    return "reply", reply
 
 
 def codex_turn(body):
@@ -275,6 +302,8 @@ def codex_turn(body):
            for i in items[last + 1:]):
         return [codex_text(TOOL_DONE)]
     text = text_of(items[last].get("content")) if last >= 0 else ""
+    if LIMIT_TRIGGER in text:
+        return LIMIT_KIND
     kind = classify(text, True)
     if kind == "hold":
         return "hold"
@@ -331,6 +360,60 @@ def codex_stream(rid, reply):
     yield sse("response.completed", {"type": "response.completed", "response": {"id": rid, "usage": usage}})
 
 
+# ---------------------------------------------------------------- limit
+
+
+def limit_answer(path, rid, now):
+    """Return the headers and the body of the HTTP 429 answer for the API
+    PATH. NOW is the time of the request in epoch seconds."""
+    reset = int(now) + LIMIT_RESET_S
+    headers = [("retry-after", str(LIMIT_RESET_S))]
+    if path.endswith("/messages"):
+        # The real API names the request in the header request-id.
+        headers += [
+            ("request-id", rid),
+            ("anthropic-ratelimit-unified-status", "rejected"),
+            ("anthropic-ratelimit-unified-reset", str(reset)),
+            ("anthropic-ratelimit-unified-representative-claim", "five_hour"),
+            ("anthropic-ratelimit-unified-5h-status", "rejected"),
+            ("anthropic-ratelimit-unified-5h-reset", str(reset)),
+            ("anthropic-ratelimit-unified-5h-utilization", "1.0"),
+        ]
+        return headers, {
+            "type": "error",
+            "error": {"type": "rate_limit_error",
+                      "message": "This request would exceed your account's rate limit. Please try again later."},
+            "request_id": rid,
+        }
+    if path.endswith("/responses"):
+        headers += [
+            ("x-codex-primary-used-percent", "100"),
+            ("x-codex-primary-window-minutes", "300"),
+            ("x-codex-primary-reset-at", str(reset)),
+            ("x-codex-secondary-used-percent", "50"),
+            ("x-codex-secondary-window-minutes", "10080"),
+            ("x-codex-secondary-reset-at", str(int(now) + WEEK_S)),
+        ]
+        return headers, {"error": {
+            "type": "usage_limit_reached",
+            "message": "The usage limit has been reached",
+            "plan_type": "plus",
+            "resets_at": reset,
+            "resets_in_seconds": LIMIT_RESET_S,
+        }}
+    headers += [
+        ("x-ratelimit-limit-requests", "60"),
+        ("x-ratelimit-remaining-requests", "0"),
+        ("x-ratelimit-reset-requests", "1h0m0s"),
+    ]
+    return headers, {"error": {
+        "message": "Rate limit reached for requests. Please try again in 1h0m0s.",
+        "type": "requests",
+        "param": None,
+        "code": "rate_limit_exceeded",
+    }}
+
+
 # --------------------------------------------------------------- claude
 
 
@@ -350,6 +433,8 @@ def claude_answer(body):
         return "text", TOOL_DONE
     text = text_of(content)
     if body.get("tools"):
+        if LIMIT_TRIGGER in text:
+            return LIMIT_KIND, ""
         for trigger, fault, _, _, _ in CLAUDE_FAULTS:
             if trigger in text:
                 return fault, ""
@@ -443,6 +528,8 @@ def agy_answer(body, agent="agy"):
     if last.get("role") == "tool":
         return "text", TOOL_DONE
     text = text_of(last.get("content"))
+    if body.get("tools") and LIMIT_TRIGGER in text:
+        return LIMIT_KIND, ""
     kind = classify(text, bool(body.get("tools")))
     if kind == "write":
         cwd = next((v for v in (label_value(text_of(m.get("content")), CHAT_CWD[agent])
@@ -871,6 +958,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_json(404, {})
             return
         self.note("POST %s %s %s" % (path, rid, kind))
+        if kind == LIMIT_KIND:
+            headers, data = limit_answer(path, rid, time.time())
+            raw = json.dumps(data).encode()
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            for name, value in headers:
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         for _, fault, code, etype, message in CLAUDE_FAULTS:
             if kind != fault:
                 continue

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,6 +25,8 @@ const (
 	kindReview = "review"
 	// The answer to a request with a JSON schema that is not a review.
 	kindStructured = "structured"
+	// The usage limit: HTTP 429 (TriggerFail429).
+	kindLimit = "error 429"
 )
 
 // claudeFault is an error answer of the Messages API. A zero status sends
@@ -239,7 +242,7 @@ func (s *server) post(w http.ResponseWriter, r *http.Request) {
 		var items []any
 		kind, items = codexAnswer(body)
 		chunks = codexStream(rid, kind, items)
-		if kind != kindHold && !strings.HasPrefix(kind, kindReview) && kind != kindStructured {
+		if kind != kindHold && kind != kindLimit && !strings.HasPrefix(kind, kindReview) && kind != kindStructured {
 			kind = "reply"
 		}
 	case strings.HasSuffix(path, "/messages"):
@@ -274,6 +277,14 @@ func (s *server) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.note("POST %s %s %s", path, rid, kind)
+	if kind == kindLimit {
+		headers, data := limitAnswer(path, rid, time.Now())
+		for _, h := range headers {
+			w.Header().Set(h[0], h[1])
+		}
+		sendJSON(w, http.StatusTooManyRequests, data)
+		return
+	}
 	for _, f := range claudeFaults {
 		if kind != f.kind {
 			continue
@@ -318,6 +329,65 @@ func (s *server) post(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ---------------------------------------------------------------- limit
+
+// limitAnswer returns the headers and the body of the HTTP 429 answer for
+// the API PATH. NOW is the time of the request.
+func limitAnswer(path, rid string, now time.Time) ([][2]string, map[string]any) {
+	secs := int64(LimitReset / time.Second)
+	reset := now.Unix() + secs
+	headers := [][2]string{{"retry-after", strconv.FormatInt(secs, 10)}}
+	switch {
+	case strings.HasSuffix(path, "/messages"):
+		// The real API names the request in the header request-id.
+		headers = append(headers,
+			[2]string{"request-id", rid},
+			[2]string{"anthropic-ratelimit-unified-status", "rejected"},
+			[2]string{"anthropic-ratelimit-unified-reset", strconv.FormatInt(reset, 10)},
+			[2]string{"anthropic-ratelimit-unified-representative-claim", "five_hour"},
+			[2]string{"anthropic-ratelimit-unified-5h-status", "rejected"},
+			[2]string{"anthropic-ratelimit-unified-5h-reset", strconv.FormatInt(reset, 10)},
+			[2]string{"anthropic-ratelimit-unified-5h-utilization", "1.0"},
+		)
+		return headers, map[string]any{
+			"type": "error",
+			"error": map[string]any{
+				"type":    "rate_limit_error",
+				"message": "This request would exceed your account's rate limit. Please try again later.",
+			},
+			"request_id": rid,
+		}
+	case strings.HasSuffix(path, "/responses"):
+		week := int64(7 * 24 * time.Hour / time.Second)
+		headers = append(headers,
+			[2]string{"x-codex-primary-used-percent", "100"},
+			[2]string{"x-codex-primary-window-minutes", "300"},
+			[2]string{"x-codex-primary-reset-at", strconv.FormatInt(reset, 10)},
+			[2]string{"x-codex-secondary-used-percent", "50"},
+			[2]string{"x-codex-secondary-window-minutes", "10080"},
+			[2]string{"x-codex-secondary-reset-at", strconv.FormatInt(now.Unix()+week, 10)},
+		)
+		return headers, map[string]any{"error": map[string]any{
+			"type":              "usage_limit_reached",
+			"message":           "The usage limit has been reached",
+			"plan_type":         "plus",
+			"resets_at":         reset,
+			"resets_in_seconds": secs,
+		}}
+	}
+	headers = append(headers,
+		[2]string{"x-ratelimit-limit-requests", "60"},
+		[2]string{"x-ratelimit-remaining-requests", "0"},
+		[2]string{"x-ratelimit-reset-requests", "1h0m0s"},
+	)
+	return headers, map[string]any{"error": map[string]any{
+		"message": "Rate limit reached for requests. Please try again in 1h0m0s.",
+		"type":    "requests",
+		"param":   nil,
+		"code":    "rate_limit_exceeded",
+	}}
+}
+
 // ---------------------------------------------------------------- codex
 
 // codexAnswer returns the kind and the output items. Only the items after the
@@ -354,6 +424,9 @@ func codexAnswer(body map[string]any) (string, []any) {
 	text := ""
 	if last >= 0 {
 		text = textOf(items[last]["content"])
+	}
+	if strings.Contains(text, TriggerFail429) {
+		return kindLimit, nil
 	}
 	switch kind := classify(text, true); kind {
 	case kindHold:
@@ -458,6 +531,9 @@ func claudeAnswer(body map[string]any) (string, string) {
 	}
 	text := textOf(content)
 	if hasTools(body) {
+		if strings.Contains(text, TriggerFail429) {
+			return kindLimit, ""
+		}
 		for _, f := range claudeFaults {
 			if strings.Contains(text, f.trigger) {
 				return f.kind, ""
@@ -592,6 +668,9 @@ func agyAnswer(body map[string]any, agent string) (string, string) {
 		return kindText, ToolDone
 	}
 	text := textOf(last["content"])
+	if hasTools(body) && strings.Contains(text, TriggerFail429) {
+		return kindLimit, ""
+	}
 	kind := classify(text, hasTools(body))
 	switch kind {
 	case kindWrite:

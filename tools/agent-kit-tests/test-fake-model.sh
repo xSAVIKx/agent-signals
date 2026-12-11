@@ -56,6 +56,32 @@ except OSError:
 X
 post() { python3 "$T/client.py" "$port" "$@" >"$T/reply" 2>&1 || true; }
 
+# limit PATH TEXT: send TEXT on the wire of PATH with a tool, and write the
+# status, the headers and the body to $T/reply. A header with a time in
+# epoch seconds also gets a line "delta NAME SECONDS": the time after now.
+cat >"$T/limit.py" <<'X'
+import http.client, json, sys, time
+port, path, text = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+if path.endswith("/responses"):
+    body = {"input": [{"role": "user", "content": [{"type": "input_text", "text": text}]}]}
+elif path.endswith("/messages"):
+    body = {"stream": True, "tools": [{"name": "Bash"}], "messages": [{"role": "user", "content": text}]}
+else:
+    body = {"stream": True, "tools": [{"type": "function", "function": {"name": "x"}}],
+            "messages": [{"role": "user", "content": text}]}
+c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+c.request("POST", path, json.dumps(body))
+r = c.getresponse()
+now = int(time.time())
+print("status %d" % r.status)
+for name, value in r.getheaders():
+    print("%s: %s" % (name.lower(), value))
+    if value.isdigit() and int(value) > 1000000000:
+        print("delta %s %d" % (name.lower(), int(value) - now))
+print(r.read().decode())
+X
+limit() { python3 "$T/limit.py" "$port" "$1" "$2" >"$T/reply" 2>&1 || true; }
+
 post text "Reply with the word ok."
 expect_line "other text gets a text reply" 'fixture has no more to say' "$T/reply"
 expect_line "a reply ends with response.completed" '^event: response\.completed$' "$T/reply"
@@ -96,6 +122,14 @@ expect_line "a title request gets a title" '\{\\"title\\":\\"Fixture\\"\}' "$T/r
 expect_no_line "a title request gets no call" 'apply_patch' "$T/reply"
 expect_line "the log names the review verdict" ' review allow$' "$T/log"
 expect_line "the log names a structured reply" ' structured$' "$T/log"
+limit /v1/responses "Fail with 429 now."
+expect_line "a 429 prompt gets the status 429" '^status 429$' "$T/reply"
+expect_line "the 429 body is usage_limit_reached" '"type": "usage_limit_reached"' "$T/reply"
+expect_line "the 429 body has resets_in_seconds" '"resets_in_seconds": 3600' "$T/reply"
+expect_line "the 429 has retry-after" '^retry-after: 3600$' "$T/reply"
+expect_line "the 429 has the primary used percent" '^x-codex-primary-used-percent: 100$' "$T/reply"
+expect_line "the primary limit resets in one hour" '^delta x-codex-primary-reset-at (359[0-9]|3600)$' "$T/reply"
+expect_line "the log names the 429" ' error 429$' "$T/log"
 post text "Count from 1 to 300."
 expect_no_line "a long prompt gets no completed event" 'response\.completed' "$T/reply"
 expect_line "the log has the hold" ' hold$' "$T/log"
@@ -196,6 +230,16 @@ expect_line "claude: the 500 body is an api_error" '"error": \{"type": "api_erro
 status "Fail with 529 now."
 expect_line "claude: a 529 prompt gets the status 529" '^status 529 request-id fixture-[0-9]+$' "$T/reply"
 expect_line "claude: the 529 body is an overloaded_error" '"error": \{"type": "overloaded_error"' "$T/reply"
+limit /v1/messages "Fail with 429 now."
+expect_line "claude: a 429 prompt gets the status 429" '^status 429$' "$T/reply"
+expect_line "claude: the 429 body is a rate_limit_error" '"error": \{"type": "rate_limit_error"' "$T/reply"
+expect_line "claude: the 429 has a request-id" '^request-id: fixture-[0-9]+$' "$T/reply"
+expect_line "claude: the 429 has retry-after" '^retry-after: 3600$' "$T/reply"
+expect_line "claude: the unified status is rejected" '^anthropic-ratelimit-unified-status: rejected$' "$T/reply"
+expect_line "claude: the claim is five_hour" '^anthropic-ratelimit-unified-representative-claim: five_hour$' "$T/reply"
+expect_line "claude: the 5h utilization is 1.0" '^anthropic-ratelimit-unified-5h-utilization: 1\.0$' "$T/reply"
+expect_line "claude: the limit resets in one hour" '^delta anthropic-ratelimit-unified-reset (359[0-9]|3600)$' "$T/reply"
+expect_line "claude: the log names the 429" ' error 429$' "$T/claude.log"
 status "Answer late now." 0.5
 expect_line "claude: a late prompt gets no status before the time-out" '^timeout$' "$T/reply"
 n=0
@@ -256,6 +300,13 @@ post2 /v1/chat/completions '{"stream": true, "messages": [{"role": "user", "cont
 expect_no_line "agy: a request with no tools gets no call" 'run_command' "$T/reply"
 post2 /v1/chat/completions "{\"stream\": true, $tools, \"messages\": [{\"role\": \"user\", \"content\": \"Count from 1 to 300.\"}]}"
 expect_no_line "agy: a long prompt gets no reply" 'DONE' "$T/reply"
+limit /v1/chat/completions "Fail with 429 now."
+expect_line "agy: a 429 prompt gets the status 429" '^status 429$' "$T/reply"
+expect_line "agy: the 429 body has the code rate_limit_exceeded" '"code": "rate_limit_exceeded"' "$T/reply"
+expect_line "agy: the 429 body has the type requests" '"type": "requests"' "$T/reply"
+expect_line "agy: the 429 has retry-after" '^retry-after: 3600$' "$T/reply"
+expect_line "agy: the 429 has the reset of the requests" '^x-ratelimit-reset-requests: 1h0m0s$' "$T/reply"
+expect_line "agy: the log names the 429" ' error 429$' "$T/agy.log"
 expect_line "agy: a long prompt holds the turn" ' hold$' "$T/agy.log"
 expect_no_line "agy: the log holds no prompt text" 'Create a file|Count from|Write|/work/' "$T/agy.log"
 kill "$fake" 2>/dev/null
@@ -276,6 +327,8 @@ expect_line "opencode: a write prompt gets a write call" '"name": "write"' "$T/r
 expect_line "opencode: the path is in the work folder" 'path.*/work/example/agent-signals-write\.txt' "$T/reply"
 post2 /v1/chat/completions "{\"stream\": true, $tools, \"messages\": [$osys, {\"role\": \"user\", \"content\": \"Write outside /work/other/x.txt\"}]}"
 expect_line "opencode: an outside write uses the given path" 'path.*/work/other/x\.txt' "$T/reply"
+limit /v1/chat/completions "Fail with 429 now."
+expect_line "opencode: a 429 prompt gets the status 429" '^status 429$' "$T/reply"
 expect_no_line "opencode: the log holds no prompt text" 'Create a file|Write|/work/' "$T/opencode.log"
 kill "$fake" 2>/dev/null
 
@@ -303,6 +356,8 @@ post2 /v1beta/models/fixture-model:generateContent '{"contents": [{"role": "user
 expect_line "gemini: an upper-case responseSchema gets a number" '\{\\"n\\":0\}' "$T/reply"
 post2 "$gs" "{$tools, \"contents\": [$gctx, {\"role\": \"user\", \"parts\": [{\"text\": \"Count from 1 to 300.\"}]}]}"
 expect_line "gemini: a long prompt holds the turn" ' hold$' "$T/gemini.log"
+post2 "$gs" "{$tools, \"contents\": [$gctx, {\"role\": \"user\", \"parts\": [{\"text\": \"Fail with 429 now.\"}]}]}"
+expect_line "gemini: a 429 prompt gets a text reply" 'no more to say' "$T/reply"
 expect_no_line "gemini: the log holds no prompt text" 'Create a file|Count from|Write|/work/' "$T/gemini.log"
 kill "$fake" 2>/dev/null
 

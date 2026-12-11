@@ -74,6 +74,7 @@ The answer depends on the last user message:
 | `End your reply with a question` | `The fixture has one question. Do you want to go on?` |
 | `Fail with 500` | Claude Code: HTTP 500 with an `api_error` body and a `request-id` header. The other agents: a text reply. |
 | `Fail with 529` | Claude Code: HTTP 529 with an `overloaded_error` body and a `request-id` header. The other agents: a text reply. |
+| `Fail with 429` | HTTP 429, the usage limit of the account. The limit resets one hour after the request. Each answer has `retry-after: 3600`. Claude Code: a `rate_limit_error` body and the `anthropic-ratelimit-unified-*` headers (status `rejected`, claim `five_hour`, 5-hour utilization `1.0`). Codex: a `usage_limit_reached` body with `resets_at` and the `x-codex-primary-*` and `x-codex-secondary-*` headers. agy and opencode: the OpenAI body with the type `requests` and the code `rate_limit_exceeded`, and the `x-ratelimit-*-requests` headers. gemini and cursor-agent: a text reply. |
 | `Answer late` | Claude Code: no status line and no byte until the client closes the connection, or for 2 minutes. A client time-out (`API_TIMEOUT_MS`) ends the request. The other agents: a text reply. |
 | Other text | `The fixture has no more to say.` |
 
