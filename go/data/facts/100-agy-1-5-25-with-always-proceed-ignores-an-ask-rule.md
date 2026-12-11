@@ -2,7 +2,8 @@
 
 ## Measured
 
-2026-12-11 (UTC), agy 1.5.25 (`agy --version`), on Linux. The agy
+2026-12-11 (UTC), agy 1.5.25 (`agy --version`), on Linux (Debian 13,
+x64, kernel 6.12). The agy
 contract tests of the tg-bridge project measured it, not the kit of this
 repository: `tests/contract/test_agy_contract.py` (5 tests) and
 `tests/contract/test_agy_writes_contract.py` (7 tests). All 12 tests
@@ -13,7 +14,8 @@ Conditions:
 - The fake model `agent-signals-fake-model`, built from the agent-signals
   tag `go/v0.20.0` on 2026-12-11. No real model and no login.
 - Each test made a new agy home and a new work folder. No test used a
-  real home. The work folder was not in a temp folder.
+  real home. The work folder was below `~/.cache`, not in a temp folder:
+  the tests refuse a work folder in a temp folder.
 - Each test ran agy in a private tmux server, tmux 3.5a, in a pane of 80
   columns and 24 rows.
 - Each test ran one time.
@@ -117,8 +119,7 @@ with the work folder replaced with `/work/example`:
   agy 429 answer.
 - A real home and a real login.
 - A real model.
-- macOS, Windows, and the Linux distribution and the CPU type. The tests
-  did not record them.
+- macOS and Windows. The CPU model was not recorded.
 - Other values of `toolPermission`, an ask rule in the settings file of
   the home, and a write outside the work folder under always-proceed.
 - A shell command with the ask rule under always-proceed.
