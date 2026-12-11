@@ -282,7 +282,10 @@ func (s *server) post(w http.ResponseWriter, r *http.Request) {
 		for _, h := range headers {
 			w.Header().Set(h[0], h[1])
 		}
-		sendJSON(w, http.StatusTooManyRequests, data)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write(data)
 		return
 	}
 	for _, f := range claudeFaults {
@@ -331,9 +334,38 @@ func (s *server) post(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- limit
 
+// pyPair is one key and value of a pyObject.
+type pyPair struct {
+	k string
+	v any
+}
+
+// pyObject writes a JSON object in the form of json.dumps of Python: the
+// keys in the given order, with ", " and ": " as separators. agy shows the
+// raw body of a 429, so the Go and the Python answers must give the same
+// bytes. A value is a []pyPair (an object) or a value for marshal.
+func pyObject(pairs []pyPair) []byte {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, p := range pairs {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.Write(marshal(p.k))
+		b.WriteString(": ")
+		if inner, ok := p.v.([]pyPair); ok {
+			b.Write(pyObject(inner))
+		} else {
+			b.Write(marshal(p.v))
+		}
+	}
+	b.WriteByte('}')
+	return b.Bytes()
+}
+
 // limitAnswer returns the headers and the body of the HTTP 429 answer for
 // the API PATH. NOW is the time of the request.
-func limitAnswer(path, rid string, now time.Time) ([][2]string, map[string]any) {
+func limitAnswer(path, rid string, now time.Time) ([][2]string, []byte) {
 	secs := int64(LimitReset / time.Second)
 	reset := now.Unix() + secs
 	headers := [][2]string{{"retry-after", strconv.FormatInt(secs, 10)}}
@@ -349,14 +381,14 @@ func limitAnswer(path, rid string, now time.Time) ([][2]string, map[string]any) 
 			[2]string{"anthropic-ratelimit-unified-5h-reset", strconv.FormatInt(reset, 10)},
 			[2]string{"anthropic-ratelimit-unified-5h-utilization", "1.0"},
 		)
-		return headers, map[string]any{
-			"type": "error",
-			"error": map[string]any{
-				"type":    "rate_limit_error",
-				"message": "This request would exceed your account's rate limit. Please try again later.",
-			},
-			"request_id": rid,
-		}
+		return headers, pyObject([]pyPair{
+			{"type", "error"},
+			{"error", []pyPair{
+				{"type", "rate_limit_error"},
+				{"message", "This request would exceed your account's rate limit. Please try again later."},
+			}},
+			{"request_id", rid},
+		})
 	case strings.HasSuffix(path, "/responses"):
 		week := int64(7 * 24 * time.Hour / time.Second)
 		headers = append(headers,
@@ -367,25 +399,25 @@ func limitAnswer(path, rid string, now time.Time) ([][2]string, map[string]any) 
 			[2]string{"x-codex-secondary-window-minutes", "10080"},
 			[2]string{"x-codex-secondary-reset-at", strconv.FormatInt(now.Unix()+week, 10)},
 		)
-		return headers, map[string]any{"error": map[string]any{
-			"type":              "usage_limit_reached",
-			"message":           "The usage limit has been reached",
-			"plan_type":         "plus",
-			"resets_at":         reset,
-			"resets_in_seconds": secs,
-		}}
+		return headers, pyObject([]pyPair{{"error", []pyPair{
+			{"type", "usage_limit_reached"},
+			{"message", "The usage limit has been reached"},
+			{"plan_type", "plus"},
+			{"resets_at", reset},
+			{"resets_in_seconds", secs},
+		}}})
 	}
 	headers = append(headers,
 		[2]string{"x-ratelimit-limit-requests", "60"},
 		[2]string{"x-ratelimit-remaining-requests", "0"},
 		[2]string{"x-ratelimit-reset-requests", "1h0m0s"},
 	)
-	return headers, map[string]any{"error": map[string]any{
-		"message": "Rate limit reached for requests. Please try again in 1h0m0s.",
-		"type":    "requests",
-		"param":   nil,
-		"code":    "rate_limit_exceeded",
-	}}
+	return headers, pyObject([]pyPair{{"error", []pyPair{
+		{"message", "Rate limit reached for requests. Please try again in 1h0m0s."},
+		{"type", "requests"},
+		{"param", nil},
+		{"code", "rate_limit_exceeded"},
+	}}})
 }
 
 // ---------------------------------------------------------------- codex

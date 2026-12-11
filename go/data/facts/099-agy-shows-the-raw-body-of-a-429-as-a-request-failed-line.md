@@ -15,7 +15,7 @@ machine.
 
 1. The fake model got the trigger `Fail with 429`. A Chat Completions
    request with tools gets HTTP 429 and the body
-   `{"error":{"message":"Rate limit reached for requests. Please try again in 1h0m0s.","type":"requests","param":null,"code":"rate_limit_exceeded"}}`.
+   `{"error": {"message": "Rate limit reached for requests. Please try again in 1h0m0s.", "type": "requests", "param": null, "code": "rate_limit_exceeded"}}`.
    The headers are `retry-after: 3600`, `x-ratelimit-limit-requests: 60`,
    `x-ratelimit-remaining-requests: 0` and
    `x-ratelimit-reset-requests: 1h0m0s`.

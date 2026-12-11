@@ -69,6 +69,8 @@ elif path.endswith("/messages"):
 else:
     body = {"stream": True, "tools": [{"type": "function", "function": {"name": "x"}}],
             "messages": [{"role": "user", "content": text}]}
+if sys.argv[4:] == ["no-tools"]:
+    body.pop("tools", None)
 c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
 c.request("POST", path, json.dumps(body))
 r = c.getresponse()
@@ -81,6 +83,8 @@ for name, value in r.getheaders():
 print(r.read().decode())
 X
 limit() { python3 "$T/limit.py" "$port" "$1" "$2" >"$T/reply" 2>&1 || true; }
+# limit_no_tools PATH TEXT: the same request with no tools (a title).
+limit_no_tools() { python3 "$T/limit.py" "$port" "$1" "$2" no-tools >"$T/reply" 2>&1 || true; }
 
 post text "Reply with the word ok."
 expect_line "other text gets a text reply" 'fixture has no more to say' "$T/reply"
@@ -240,6 +244,8 @@ expect_line "claude: the claim is five_hour" '^anthropic-ratelimit-unified-repre
 expect_line "claude: the 5h utilization is 1.0" '^anthropic-ratelimit-unified-5h-utilization: 1\.0$' "$T/reply"
 expect_line "claude: the limit resets in one hour" '^delta anthropic-ratelimit-unified-reset (359[0-9]|3600)$' "$T/reply"
 expect_line "claude: the log names the 429" ' error 429$' "$T/claude.log"
+limit_no_tools /v1/messages "Fail with 429 now."
+expect_line "claude: a 429 prompt with no tools gets the status 200" '^status 200$' "$T/reply"
 status "Answer late now." 0.5
 expect_line "claude: a late prompt gets no status before the time-out" '^timeout$' "$T/reply"
 n=0
@@ -307,6 +313,8 @@ expect_line "agy: the 429 body has the type requests" '"type": "requests"' "$T/r
 expect_line "agy: the 429 has retry-after" '^retry-after: 3600$' "$T/reply"
 expect_line "agy: the 429 has the reset of the requests" '^x-ratelimit-reset-requests: 1h0m0s$' "$T/reply"
 expect_line "agy: the log names the 429" ' error 429$' "$T/agy.log"
+limit_no_tools /v1/chat/completions "Fail with 429 now."
+expect_line "agy: a 429 prompt with no tools gets the status 200" '^status 200$' "$T/reply"
 expect_line "agy: a long prompt holds the turn" ' hold$' "$T/agy.log"
 expect_no_line "agy: the log holds no prompt text" 'Create a file|Count from|Write|/work/' "$T/agy.log"
 kill "$fake" 2>/dev/null
@@ -329,6 +337,9 @@ post2 /v1/chat/completions "{\"stream\": true, $tools, \"messages\": [$osys, {\"
 expect_line "opencode: an outside write uses the given path" 'path.*/work/other/x\.txt' "$T/reply"
 limit /v1/chat/completions "Fail with 429 now."
 expect_line "opencode: a 429 prompt gets the status 429" '^status 429$' "$T/reply"
+expect_line "opencode: the 429 body has the code rate_limit_exceeded" '"code": "rate_limit_exceeded"' "$T/reply"
+expect_line "opencode: the 429 has the reset of the requests" '^x-ratelimit-reset-requests: 1h0m0s$' "$T/reply"
+expect_line "opencode: the log names the 429" ' error 429$' "$T/opencode.log"
 expect_no_line "opencode: the log holds no prompt text" 'Create a file|Write|/work/' "$T/opencode.log"
 kill "$fake" 2>/dev/null
 

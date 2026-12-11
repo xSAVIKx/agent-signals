@@ -315,6 +315,7 @@ func TestLimit(t *testing.T) {
 			t.Errorf("reset %q is not one hour after the request", v)
 		}
 	}
+	var raw []byte
 	send := func(t *testing.T, url string, body any) (*http.Response, map[string]any) {
 		t.Helper()
 		b, _ := json.Marshal(body)
@@ -325,6 +326,7 @@ func TestLimit(t *testing.T) {
 		defer resp.Body.Close()
 		var m map[string]any
 		out, _ := io.ReadAll(resp.Body)
+		raw = out
 		if resp.StatusCode != http.StatusTooManyRequests || json.Unmarshal(out, &m) != nil {
 			t.Fatalf("status %d, body %s", resp.StatusCode, out)
 		}
@@ -392,9 +394,29 @@ func TestLimit(t *testing.T) {
 			if h.Get("x-ratelimit-remaining-requests") != "0" || h.Get("x-ratelimit-reset-requests") != "1h0m0s" {
 				t.Errorf("headers %v", h)
 			}
+			// agy shows the raw body, so it has the bytes of the Python fake.
+			want := `{"error": {"message": "Rate limit reached for requests. Please try again in 1h0m0s.", "type": "requests", "param": null, "code": "rate_limit_exceeded"}}`
+			if string(raw) != want {
+				t.Errorf("body bytes %s", raw)
+			}
 			logged(t, logPath, "POST /v1/chat/completions fixture-1 error 429\n")
 		})
 	}
+	// A request with no tools (a title) gets no 429.
+	t.Run("no tools", func(t *testing.T) {
+		for _, c := range []struct{ agent, path string }{{Claude, "/v1/messages"}, {Agy, "/v1/chat/completions"}} {
+			base, _, _, _ := start(t, c.agent)
+			b, _ := json.Marshal(map[string]any{"messages": []any{map[string]any{"role": "user", "content": "Fail with 429 now."}}})
+			resp, err := http.Post(base+c.path, "application/json", bytes.NewReader(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("%s: a request with no tools gave the status %d", c.agent, resp.StatusCode)
+			}
+		}
+	})
 	t.Run("gemini", func(t *testing.T) {
 		base, _, _, _ := start(t, Gemini)
 		tools := []any{map[string]any{"functionDeclarations": []any{map[string]any{"name": "write_file"}}}}
