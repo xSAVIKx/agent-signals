@@ -45,8 +45,9 @@ Words:
   `.gitignore` with mode 0600.
 - A tool may use mode 0770 for the folders and mode 0640 for the note
   and `.gitignore` only when the project folder has a group that holds
-  only the accounts of the operator. The folders and files then get that
-  group. The tool sets the group with chown, not with the setgid bit.
+  only the accounts of the operator. These are the account of the
+  operator, the session user and the service accounts of the tools of
+  the operator. The folders and files then get that group. The tool sets the group with chown, not with the setgid bit.
   If the tool cannot set the group, it writes no note.
 - The tool documents which modes it uses.
 - The tool opens the note with "create, fail if it exists" and "do not
@@ -350,5 +351,8 @@ Each amendment has a date and the agreement of all users.
 1. 2026-12-12, agreed by aw and tg-bridge, approved by the operator.
    - Section 2.1: the group modes 0770 and 0640 are an option, with the
      conditions in that section. The default stays 0700 and 0600.
+     tg-bridge v0.35.0 already wrote notes with these group modes
+     before this amendment. The amendment allows that behaviour and
+     breaks no released reader.
    - Section 5.2: a dialog answer of the operator through the relay is
      allowed for a handed-off session.
