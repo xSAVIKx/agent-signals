@@ -47,8 +47,9 @@ Words:
   and `.gitignore` only when the project folder has a group that holds
   only the accounts of the operator. These are the account of the
   operator, the session user and the service accounts of the tools of
-  the operator. The folders and files then get that group. The tool sets the group with chown, not with the setgid bit.
-  If the tool cannot set the group, it writes no note.
+  the operator. The folders and files then get that group. The tool
+  sets the group with chown, not with the setgid bit. If the tool cannot
+  set the group, it writes no note.
 - The tool documents which modes it uses.
 - The tool opens the note with "create, fail if it exists" and "do not
   follow a symbolic link". It refuses a path with a symbolic link.
