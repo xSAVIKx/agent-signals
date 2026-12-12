@@ -245,9 +245,9 @@ Behaviour:
 - The tool adds the folder, the source agent and the source session. The
   caller does not give them.
 - `note_path` is empty when the tool writes the note only after the tap.
-- The call is always accepted while the source session works, because
-  the source agent calls `handoff` in its own turn. The call only
-  proposes.
+- A working source session is never a reason to refuse the call,
+  because the source agent calls `handoff` in its own turn. The call
+  only proposes.
 - The tap is refused with `busy` while the source session works or a
   dialog waits. Two agents must not work in one folder at the same time.
   A tool may give the operator a forced switch (tg-bridge:
@@ -264,7 +264,7 @@ A refusal is a tool error with one of these codes:
 | `not_found` | The tool does not know the session or the ID |
 | `privacy` | The privacy setting of the session does not allow the text |
 | `rate` | The caller is over a rate cap |
-| `limit` | The target agent (`to_agent`) is at a usage limit. The message gives the reset time when the tool knows it |
+| `limit` | At the call or at the tap: the target agent (`to_agent`) is at a usage limit. The message gives the reset time when the tool knows it |
 | `busy` | At the tap: the source session works, or a dialog waits |
 | `handed_off` | The session was handed off (section 5) |
 | `off` | The operator turned the tool off |
@@ -274,6 +274,7 @@ Rules for the codes:
 - A tool gives `limit` only for the target agent of a handoff. A source
   session at a usage limit is the normal reason for a handoff, not a
   refusal. With `limit`, the tool writes no note and starts no handoff.
+  A tool documents at which step it checks the limit.
 - A caller can get a code that is not in this table. The caller treats
   that code as a refusal. It does not retry the call, and it shows the
   message of the refusal.
@@ -369,6 +370,8 @@ Each amendment has a date and the agreement of all users.
      allowed for a handed-off session.
 2. 2026-12-12, agreed by aw and tg-bridge, approved by the operator.
    - Section 3.6: the new refusal code `limit`, and the rule for a code
-     that the caller does not know. Before this amendment, no released
+     that the caller does not know.
+   - Section 3.5: a working source session is never a reason to refuse
+     the call. Other refusals of the call, such as `limit`, stay possible. Before this amendment, no released
      tool gave `limit`. aw reported that no released aw build reads the
      codes of section 3.6.
