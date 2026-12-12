@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.29.0...corpus-v0.30.0) (2026-12-12)
+
+
+### Features
+
+* **fixtures:** add the handoff-note/1 fixtures of the shared spec ([#248](https://github.com/xSAVIKx/agent-signals/issues/248)) ([4b86eb5](https://github.com/xSAVIKx/agent-signals/commit/4b86eb581c5d78f15b68b4b7b4eedbb3d4efb993))
+
 ## [0.29.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.28.2...corpus-v0.29.0) (2026-12-12)
 
 
