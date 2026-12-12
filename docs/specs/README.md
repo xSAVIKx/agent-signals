@@ -11,6 +11,12 @@ Rules:
   new file with the next version.
 - A fix of a typing error that does not change the meaning can go into
   the same file.
+- All users of a version may amend it in two cases: before the first
+  release of a tool that implements the version, or when the amendment
+  only allows what a released tool already does and breaks no released
+  reader. An amendment has a date, the agreement of all users and the
+  approval of the operator. The spec lists each amendment in its last
+  section. Each other change of meaning needs a new version.
 
 | File | Versions | Users |
 |---|---|---|

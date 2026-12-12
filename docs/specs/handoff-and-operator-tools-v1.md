@@ -1,6 +1,7 @@
 # Handoff notes and operator tools: a shared spec
 
 Status: AGREED on 2026-12-11 by aw and tg-bridge, version 1. A change of meaning goes into a new version.
+Amended: 2026-12-12, amendment 1 (section 8).
 Versions: `handoff-note/1` (section 2) and `operator-tools/1` (sections 3
 to 5).
 Users: Agents World (aw) and tg-bridge.
@@ -40,7 +41,16 @@ Words:
 - `<handoff_id>` is a lowercase UUID.
 - Git must ignore the note. The tool writes `.<tool>/.gitignore` with the
   one line `*`. The tool does not write into `.git`.
-- The tool makes the folders with mode 0700 and the note with mode 0600.
+- The tool makes the folders with mode 0700, and the note and
+  `.gitignore` with mode 0600.
+- A tool may use mode 0770 for the folders and mode 0640 for the note
+  and `.gitignore` only when the project folder has a group that holds
+  only the accounts of the operator. These are the account of the
+  operator, the session user and the service accounts of the tools of
+  the operator. The folders and files then get that group. The tool
+  sets the group with chown, not with the setgid bit. If the tool cannot
+  set the group, it writes no note.
+- The tool documents which modes it uses.
 - The tool opens the note with "create, fail if it exists" and "do not
   follow a symbolic link". It refuses a path with a symbolic link.
 - The tool never deletes a note. The operator deletes notes.
@@ -306,6 +316,11 @@ numbers are `handoff_id = 8`, `handed_off_to = 9`, `handed_off_from =
 - An automated delivery or answer to it gets the refusal `handed_off`.
   Automated means: a coordinator, a rule, a relay forward, or an MCP
   tool. In the tg-bridge API the reason is `REASON_HANDED_OFF = 14`.
+- A dialog answer to a handed-off session is allowed only when the
+  operator gives it. The relay enforces this, and the bridge writes an
+  audit record. The relay is a tool of the operator, for example aw as
+  a client of tg-bridge. A text to a handed-off session still gets
+  `handed_off`.
 - The text of the refusal: "The session was handed off to <agent>.
   Switch back to send to it."
 - A message alone does not switch back. Only an explicit action of the
@@ -329,3 +344,16 @@ numbers are `handoff_id = 8`, `handed_off_to = 9`, `handed_off_from =
 - A handoff to another account or another machine.
 - A note that the MCP server serves instead of a file.
 - A standing grant for an automatic failover.
+
+## 8. Amendments
+
+Each amendment has a date and the agreement of all users.
+
+1. 2026-12-12, agreed by aw and tg-bridge, approved by the operator.
+   - Section 2.1: the group modes 0770 and 0640 are an option, with the
+     conditions in that section. The default stays 0700 and 0600.
+     tg-bridge v0.35.0 already wrote notes with these group modes
+     before this amendment. The amendment allows that behaviour and
+     breaks no released reader.
+   - Section 5.2: a dialog answer of the operator through the relay is
+     allowed for a handed-off session.
