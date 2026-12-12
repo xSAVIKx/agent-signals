@@ -26,7 +26,7 @@ case $tool in
   *) echo "make-symlink-case: bad TOOL: $tool (aw or tg-bridge)" >&2; exit 2 ;;
 esac
 [ -d "$dir" ] || { echo "make-symlink-case: no folder: $dir" >&2; exit 2; }
-[ -z "$(ls -A "$dir")" ] || { echo "make-symlink-case: folder is not empty: $dir" >&2; exit 2; }
+[ -z "$(ls -A -- "$dir")" ] || { echo "make-symlink-case: folder is not empty: $dir" >&2; exit 2; }
 # pwd -P gives the physical path. A path with a symbolic link of the OS,
 # such as /var on macOS, would give the reader a second link to refuse.
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)

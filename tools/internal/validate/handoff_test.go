@@ -43,6 +43,7 @@ func TestHandoffRules(t *testing.T) {
 	}{
 		{"uppercase id", "handoff_id: 7f1c2a9e-0000-4000-8000-000000000001", "handoff_id: 7F1C2A9E-0000-4000-8000-000000000001", "lowercase UUID"},
 		{"local time", "created: 2026-12-12T10:00:00Z", "created: 2026-12-12T12:00:00+02:00", "in UTC"},
+		{"one-digit hour", "created: 2026-12-12T10:00:00Z", "created: 2026-12-12T1:00:00Z", "in UTC"},
 		{"no field", "reason: limit\n", "", "no field reason"},
 		{"bad reason", "reason: limit", "reason: quota", "reason is not"},
 		{"bad tool", "tool: aw", "tool: other", "tool is not"},
@@ -77,22 +78,41 @@ func TestHandoffMultibyteCharacters(t *testing.T) {
 }
 
 func TestHandoffFixturesInCheck(t *testing.T) {
-	root := corpus(t)
-	write(t, root, "docs/specs/spec.md", "# Spec\n")
-	cases := `{"format": "handoff-note/1", "spec": "docs/specs/spec.md", "cases": [
+	head := `{"format": "handoff-note/1", "spec": "docs/specs/spec.md", "cases": [`
+	runs := []struct {
+		name, cases string
+		want        []string
+	}{
+		{"bad cases", head + `
   {"name": "valid", "file": "valid.md", "expect": "refuse"},
-  {"name": "link", "make": "sh none.sh folder DIR TOOL", "expect": "refuse"}]}`
-	write(t, root, handoffDir+"/cases.json", cases)
-	write(t, root, handoffDir+"/valid.md", string(readFixture(t, "valid.md")))
-	got := check(t, root)
-	text := ""
-	for _, p := range got {
-		text += p.String() + "\n"
+  {"name": "symbolic-link-folder", "make": "sh none.sh folder DIR TOOL", "expect": "refuse"},
+  {"name": "symbolic-link-folder2", "make": "sh none.sh note DIR TOOL", "expect": "refuse"},
+  {"name": "symbolic-link-note", "make": "sh none.sh note DIR TOOL", "expect": "accept"},
+  {"name": "symbolic-link-other", "make": "sh none.sh other DIR TOOL", "expect": "refuse"}]}`, []string{
+			"a reader must refuse the note, but it breaks no rule",
+			"no script none.sh",
+			"case symbolic-link-folder2: the name does not match the kind note",
+			"case symbolic-link-note: a case with a symbolic link must be refused",
+			"case symbolic-link-other: make is not",
+		}},
+		{"text after the object", head + `]}{}`, []string{"text after the JSON object"}},
 	}
-	for _, want := range []string{"a reader must refuse the note, but it breaks no rule", "no script none.sh"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("want %q in:\n%s", want, text)
-		}
+	for _, r := range runs {
+		t.Run(r.name, func(t *testing.T) {
+			root := corpus(t)
+			write(t, root, "docs/specs/spec.md", "# Spec\n")
+			write(t, root, handoffDir+"/cases.json", r.cases)
+			write(t, root, handoffDir+"/valid.md", string(readFixture(t, "valid.md")))
+			text := ""
+			for _, p := range check(t, root) {
+				text += p.String() + "\n"
+			}
+			for _, want := range r.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("want %q in:\n%s", want, text)
+				}
+			}
+		})
 	}
 }
 
@@ -101,6 +121,10 @@ func TestHandoffAllowed(t *testing.T) {
 	valid := string(readFixture(t, "valid.md"))
 	cases := []struct{ name, from, to string }{
 		{"empty goal", "Add a test for the parser of the settings file.\n", ""},
+		{"zero offset", "created: 2026-12-12T10:00:00Z", "created: 2026-12-12T10:00:00+00:00"},
+		{"long fence", "exists. Two tests pass.", "exists.\n\n````\n```\n# Notes\n````\n\nTwo tests pass."},
+		{"fence with text after", "exists. Two tests pass.", "exists.\n\n```\n``` not a close\n# Notes\n```\n\nTwo tests pass."},
+		{"indented code line", "exists. Two tests pass.", "exists.\n\n    ```\n\nTwo tests pass."},
 		{"quoted time", "created: 2026-12-12T10:00:00Z", `created: "2026-12-12T10:00:00Z"`},
 		{"other field order", "format: handoff-note/1\nhandoff_id: 7f1c2a9e-0000-4000-8000-000000000001", "handoff_id: 7f1c2a9e-0000-4000-8000-000000000001\nformat: handoff-note/1"},
 		{"same agents", "to_agent: agy", "to_agent: claude"},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +30,9 @@ const (
 )
 
 var (
+	// utcTime is the RFC 3339 syntax with a UTC offset. time.Parse alone
+	// also accepts a one-digit hour.
+	utcTime       = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|\+00:00)$`)
 	handoffID     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	handoffAgents = map[string]bool{"claude": true, "agy": true, "codex": true}
 	handoffTools  = map[string]bool{"aw": true, "tg-bridge": true}
@@ -78,7 +82,7 @@ func frontMatterProblems(block string) []string {
 	if !handoffID.MatchString(got["handoff_id"]) {
 		out = append(out, "handoff_id is not a lowercase UUID")
 	}
-	if t, err := time.Parse(time.RFC3339, got["created"]); err != nil || !strings.HasSuffix(got["created"], "Z") || t.IsZero() {
+	if _, err := time.Parse(time.RFC3339, got["created"]); err != nil || !utcTime.MatchString(got["created"]) {
 		out = append(out, "created is not an RFC 3339 time in UTC")
 	}
 	if !handoffTools[got["tool"]] {
@@ -100,18 +104,18 @@ func frontMatterProblems(block string) []string {
 // a fenced code block. It returns the text before the first heading, and the
 // name and the text of each heading.
 func splitHeadings(text, prefix string) (before string, names, parts []string) {
-	fence := ""
+	open := ""
 	for _, line := range strings.SplitAfter(text, "\n") {
-		trim := strings.TrimLeft(line, " ")
+		marker, rest := fenceMarker(line)
 		switch {
-		case fence != "":
-			if strings.HasPrefix(trim, fence) {
-				fence = ""
+		case open != "":
+			// A closing fence uses the same character, is at least as long,
+			// and has only white space after it.
+			if marker != "" && marker[0] == open[0] && len(marker) >= len(open) && strings.TrimSpace(rest) == "" {
+				open = ""
 			}
-		case strings.HasPrefix(trim, "```"):
-			fence = "```"
-		case strings.HasPrefix(trim, "~~~"):
-			fence = "~~~"
+		case marker != "":
+			open = marker
 		case strings.HasPrefix(line, prefix):
 			names = append(names, strings.TrimSpace(line[len(prefix):]))
 			parts = append(parts, "")
@@ -124,6 +128,21 @@ func splitHeadings(text, prefix string) (before string, names, parts []string) {
 		}
 	}
 	return before, names, parts
+}
+
+// fenceMarker returns the fence marker at the start of line (three or more
+// backticks or tildes, after at most three spaces) and the text after it.
+// It returns an empty marker when the line is not a fence.
+func fenceMarker(line string) (marker, rest string) {
+	trim := strings.TrimLeft(line, " ")
+	if len(line)-len(trim) > 3 || trim == "" || (trim[0] != '`' && trim[0] != '~') {
+		return "", ""
+	}
+	n := len(trim) - len(strings.TrimLeft(trim, trim[:1]))
+	if n < 3 {
+		return "", ""
+	}
+	return trim[:n], trim[n:]
 }
 
 func bodyProblems(body string) []string {
@@ -229,6 +248,10 @@ func checkHandoffFixtures(root string, add addFunc) {
 		add(casesPath, "%s", oneLine(err))
 		return
 	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		add(casesPath, "text after the JSON object")
+		return
+	}
 	if doc.Format != "handoff-note/1" {
 		add(casesPath, "format is not handoff-note/1")
 	}
@@ -249,11 +272,21 @@ func checkHandoffFixtures(root string, add addFunc) {
 			continue
 		}
 		if c.Make != "" {
-			script := strings.Fields(c.Make)
-			if len(script) < 2 || script[0] != "sh" {
-				add(casesPath, "case %s: make does not start with sh SCRIPT", c.Name)
-			} else if _, err := os.Stat(filepath.Join(dir, script[1])); err != nil {
-				add(casesPath, "case %s: no script %s", c.Name, script[1])
+			// The only script is make-symlink-case.sh. The case name gives
+			// its kind, and each case with a link must be refused.
+			f := strings.Fields(c.Make)
+			if len(f) != 5 || f[0] != "sh" || f[3] != "DIR" || f[4] != "TOOL" || (f[2] != "folder" && f[2] != "note") {
+				add(casesPath, "case %s: make is not 'sh SCRIPT folder|note DIR TOOL'", c.Name)
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(dir, f[1])); err != nil {
+				add(casesPath, "case %s: no script %s", c.Name, f[1])
+			}
+			if c.Name != "symbolic-link-"+f[2] {
+				add(casesPath, "case %s: the name does not match the kind %s", c.Name, f[2])
+			}
+			if c.Expect != "refuse" {
+				add(casesPath, "case %s: a case with a symbolic link must be refused", c.Name)
 			}
 			continue
 		}
