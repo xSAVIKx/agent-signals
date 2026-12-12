@@ -40,6 +40,7 @@ Each job has a task file. Follow the task file step by step.
 | `docs/format.md` | The format of a screen. |
 | `docs/versioning.md` | The versions of the corpus and of the libraries, and the tags. |
 | `docs/design/` | The design of the probes, of the agent kit and of the traces. |
+| `docs/specs/` | Specs that more than one tool uses, one file for each version. |
 
 ## Checks before a commit
 
