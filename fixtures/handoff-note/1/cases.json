@@ -1,0 +1,29 @@
+{
+  "format": "handoff-note/1",
+  "spec": "docs/specs/handoff-and-operator-tools-v1.md",
+  "cases": [
+    {
+      "name": "valid",
+      "file": "valid.md",
+      "expect": "accept"
+    },
+    {
+      "name": "too-large",
+      "file": "too-large.md",
+      "expect": "refuse",
+      "why": "The note has more than 32 KiB, and the summary has more than 4,000 characters."
+    },
+    {
+      "name": "symbolic-link-folder",
+      "make": "sh make-symlink-case.sh folder DIR TOOL",
+      "expect": "refuse",
+      "why": "The folder .TOOL is a symbolic link."
+    },
+    {
+      "name": "symbolic-link-note",
+      "make": "sh make-symlink-case.sh note DIR TOOL",
+      "expect": "refuse",
+      "why": "The note file is a symbolic link."
+    }
+  ]
+}
