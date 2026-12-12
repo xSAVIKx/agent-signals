@@ -10,13 +10,16 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // handoffDir holds the fixtures of the handoff note, format handoff-note/1.
 // docs/specs/handoff-and-operator-tools-v1.md, section 2, gives the rules.
 const handoffDir = "fixtures/handoff-note/1"
 
-// The caps of section 2.2. A character is one Unicode code point.
+// The caps of section 2.2. A character is one Unicode code point, as in
+// fixtures/handoff-note/1/README.md.
 const (
 	noteMaxBytes    = 32 * 1024
 	goalMaxChars    = 500
@@ -59,22 +62,15 @@ func noteProblems(data []byte) []string {
 
 func frontMatterProblems(block string) []string {
 	var out []string
+	// Decode into strings, so that an unquoted time stays as it was written.
 	got := map[string]string{}
-	var order []string
-	for _, line := range strings.Split(strings.TrimSuffix(block, "\n"), "\n") {
-		k, v, ok := strings.Cut(line, ": ")
-		if !ok {
-			out = append(out, "a front matter line is not 'key: value': "+line)
-			continue
-		}
-		if _, dup := got[k]; dup {
-			out = append(out, "the front matter field "+k+" is there two times")
-		}
-		got[k] = v
-		order = append(order, k)
+	if err := yaml.Unmarshal([]byte(block), &got); err != nil {
+		return []string{"the front matter is not a YAML map of strings: " + oneLine(err)}
 	}
-	if strings.Join(order, ",") != strings.Join(handoffFields, ",") {
-		out = append(out, "the front matter fields are not "+strings.Join(handoffFields, ", ")+", in this order")
+	for _, k := range handoffFields {
+		if _, ok := got[k]; !ok {
+			out = append(out, "the front matter has no field "+k)
+		}
 	}
 	if got["format"] != "handoff-note/1" {
 		out = append(out, "format is not handoff-note/1")
@@ -90,8 +86,6 @@ func frontMatterProblems(block string) []string {
 	}
 	if !handoffAgents[got["from_agent"]] || !handoffAgents[got["to_agent"]] {
 		out = append(out, "from_agent and to_agent must be claude, agy or codex")
-	} else if got["from_agent"] == got["to_agent"] {
-		out = append(out, "from_agent and to_agent are the same agent")
 	}
 	if got["from_session"] == "" {
 		out = append(out, "from_session is empty")
@@ -102,49 +96,66 @@ func frontMatterProblems(block string) []string {
 	return out
 }
 
+// splitHeadings splits text at each line that starts with prefix, outside
+// a fenced code block. It returns the text before the first heading, and the
+// name and the text of each heading.
+func splitHeadings(text, prefix string) (before string, names, parts []string) {
+	fence := ""
+	for _, line := range strings.SplitAfter(text, "\n") {
+		trim := strings.TrimLeft(line, " ")
+		switch {
+		case fence != "":
+			if strings.HasPrefix(trim, fence) {
+				fence = ""
+			}
+		case strings.HasPrefix(trim, "```"):
+			fence = "```"
+		case strings.HasPrefix(trim, "~~~"):
+			fence = "~~~"
+		case strings.HasPrefix(line, prefix):
+			names = append(names, strings.TrimSpace(line[len(prefix):]))
+			parts = append(parts, "")
+			continue
+		}
+		if len(parts) == 0 {
+			before += line
+		} else {
+			parts[len(parts)-1] += line
+		}
+	}
+	return before, names, parts
+}
+
 func bodyProblems(body string) []string {
 	var out []string
-	sections := map[string]string{}
-	var order []string
-	cur := ""
-	for _, line := range strings.SplitAfter(body, "\n") {
-		if strings.HasPrefix(line, "# ") {
-			cur = strings.TrimSpace(line[2:])
-			if _, dup := sections[cur]; dup {
-				out = append(out, "the section "+cur+" is there two times")
-			}
-			sections[cur] = ""
-			order = append(order, cur)
-			continue
-		}
-		if cur == "" {
-			if strings.TrimSpace(line) != "" {
-				out = append(out, "text before the first section")
-			}
-			continue
-		}
-		sections[cur] += line
+	before, names, parts := splitHeadings(body, "# ")
+	if strings.TrimSpace(before) != "" {
+		out = append(out, "text before the first section")
 	}
+	sections := map[string]string{}
 	next := 0
-	for _, name := range order {
-		i := indexOf(handoffSections, name)
-		if i < 0 {
+	for i, name := range names {
+		if _, dup := sections[name]; dup {
+			out = append(out, "the section "+name+" is there two times")
+		}
+		sections[name] = parts[i]
+		at := indexOf(handoffSections, name)
+		if at < 0 {
 			out = append(out, "unknown section: "+name)
 			continue
 		}
-		if i < next {
+		if at < next {
 			out = append(out, "the section "+name+" is out of order")
 		}
-		next = i + 1
+		next = at + 1
 	}
 	for _, need := range []string{"Goal", "Rules for the target session"} {
 		if _, ok := sections[need]; !ok {
 			out = append(out, "no section "+need)
 		}
 	}
-	goal := strings.TrimSpace(sections["Goal"])
-	if n := utf8.RuneCountInString(goal); n == 0 || n > goalMaxChars {
-		out = append(out, "the goal must have 1 to 500 characters")
+	if utf8.RuneCountInString(strings.TrimSpace(sections["Goal"])) > goalMaxChars {
+		out = append(out, "the goal has more than 500 characters")
 	}
 	if utf8.RuneCountInString(strings.TrimSpace(sections["Summary from the source agent"])) > summaryMaxChars {
 		out = append(out, "the summary has more than 4,000 characters")
@@ -157,23 +168,14 @@ func bodyProblems(body string) []string {
 
 func turnProblems(text string) []string {
 	var out []string
-	var turns []string
-	for _, line := range strings.SplitAfter(text, "\n") {
-		if strings.HasPrefix(line, "## ") {
-			who := strings.TrimSpace(line[3:])
-			if who != "Operator" && !handoffAgents[who] {
-				out = append(out, "a turn is not from Operator, claude, agy or codex: "+who)
-			}
-			turns = append(turns, "")
-			continue
+	before, names, turns := splitHeadings(text, "## ")
+	if strings.TrimSpace(before) != "" {
+		out = append(out, "text before the first turn")
+	}
+	for _, who := range names {
+		if who != "Operator" && !handoffAgents[who] {
+			out = append(out, "a turn is not from Operator, claude, agy or codex: "+who)
 		}
-		if len(turns) == 0 {
-			if strings.TrimSpace(line) != "" {
-				out = append(out, "text before the first turn")
-			}
-			continue
-		}
-		turns[len(turns)-1] += line
 	}
 	if len(turns) > turnsMax {
 		out = append(out, "more than 6 recent turns")

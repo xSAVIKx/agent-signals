@@ -4,7 +4,7 @@
 # Usage: sh make-symlink-case.sh KIND DIR TOOL
 #
 # KIND is folder or note. DIR is an empty folder that the caller owns and
-# deletes. TOOL is the tool name in the path, for example aw or tg-bridge.
+# deletes. TOOL is aw or tg-bridge.
 # The script makes DIR/project and DIR/outside, and prints the note path
 # DIR/project/.TOOL/handoff/<handoff_id>.md on one line.
 #
@@ -22,12 +22,15 @@ case $kind in
   *) echo "make-symlink-case: bad KIND: $kind (folder or note)" >&2; exit 2 ;;
 esac
 case $tool in
-  '' | *[!a-z0-9-]*) echo "make-symlink-case: bad TOOL: $tool" >&2; exit 2 ;;
+  aw | tg-bridge) ;;
+  *) echo "make-symlink-case: bad TOOL: $tool (aw or tg-bridge)" >&2; exit 2 ;;
 esac
 [ -d "$dir" ] || { echo "make-symlink-case: no folder: $dir" >&2; exit 2; }
 [ -z "$(ls -A "$dir")" ] || { echo "make-symlink-case: folder is not empty: $dir" >&2; exit 2; }
-here=$(cd "$(dirname "$0")" && pwd)
-dir=$(cd "$dir" && pwd)
+# pwd -P gives the physical path. A path with a symbolic link of the OS,
+# such as /var on macOS, would give the reader a second link to refuse.
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+dir=$(CDPATH='' cd -- "$dir" && pwd -P)
 id=7f1c2a9e-0000-4000-8000-000000000003
 umask 077
 mkdir "$dir/project"

@@ -11,7 +11,13 @@
       "name": "too-large",
       "file": "too-large.md",
       "expect": "refuse",
-      "why": "The note has more than 32 KiB, and the summary has more than 4,000 characters."
+      "why": "The note has more than 32 KiB. Each section is within its cap in characters."
+    },
+    {
+      "name": "summary-too-long",
+      "file": "summary-too-long.md",
+      "expect": "refuse",
+      "why": "The summary has 4,001 characters. The note has less than 32 KiB."
     },
     {
       "name": "symbolic-link-folder",
