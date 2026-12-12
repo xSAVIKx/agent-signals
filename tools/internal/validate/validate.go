@@ -90,6 +90,7 @@ func Check(root string) ([]Problem, error) {
 	}
 
 	checkTraces(root, traceSchema, add)
+	checkHandoffFixtures(root, add)
 
 	sort.Slice(problems, func(i, j int) bool {
 		if problems[i].Path != problems[j].Path {

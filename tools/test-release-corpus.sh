@@ -27,7 +27,7 @@ names() {
 }
 
 # The expected file names: the tracked files of HEAD and the extra files.
-(cd "$root" && git ls-tree -r --name-only HEAD corpus schema facts LICENSE) |
+(cd "$root" && git ls-tree -r --name-only HEAD corpus schema facts fixtures LICENSE) |
   sed "s|^|$name/|" >"$tmp/tracked"
 { cat "$tmp/tracked"; echo "$name/README.md"; } | LC_ALL=C sort >"$tmp/want-plain"
 { cat "$tmp/tracked"; printf '%s\n' "$name/README.md" "$name/corpus.json" "$name/facts.json"; } |
@@ -42,7 +42,7 @@ if (cd "$tmp/plain" && sha256sum -c --quiet SHA256SUMS); then ok "SHA256SUMS mat
 if [ "$(wc -l <"$tmp/plain/SHA256SUMS")" -eq 2 ]; then ok "SHA256SUMS has two lines"; else bad "SHA256SUMS line count"; fi
 for ext in tar.gz zip; do
   names "$tmp/got" "$tmp/plain/$name.$ext"
-  if cmp -s "$tmp/got" "$tmp/want-plain"; then ok "$ext holds corpus, schema, facts, LICENSE and README.md"; else
+  if cmp -s "$tmp/got" "$tmp/want-plain"; then ok "$ext holds corpus, schema, facts, fixtures, LICENSE and README.md"; else
     bad "$ext file list"; diff "$tmp/want-plain" "$tmp/got" | head -10 | sed 's/^/  /'; fi
 done
 if tar -xzOf "$tmp/plain/$name.tar.gz" "$name/README.md" | grep -q "^# agent-signals corpus $ver\$"; then
