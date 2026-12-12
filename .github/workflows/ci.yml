@@ -112,6 +112,8 @@ jobs:
         run: sh tools/test-import-run-screens.sh
       - name: Corpus release archive test
         run: sh tools/test-release-corpus.sh
+      - name: Handoff note fixtures test
+        run: sh tools/test-handoff-fixtures.sh
       - name: Scenario library test
         run: sh tools/test-scenario-lib.sh
       # The tests of the Windows terminal driver that run on Linux: the

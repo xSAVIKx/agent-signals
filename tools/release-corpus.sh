@@ -8,7 +8,7 @@
 #   agent-signals-corpus-VERSION.zip
 #   SHA256SUMS
 # Each archive holds the folder agent-signals-corpus-VERSION/ with corpus/,
-# schema/, facts/, LICENSE and a short README.md. With INDEXDIR, each
+# schema/, facts/, fixtures/, LICENSE and a short README.md. With INDEXDIR, each
 # archive also holds INDEXDIR/corpus.json and INDEXDIR/facts.json. The site
 # builder makes these two files (tools/cmd/site).
 #
@@ -49,6 +49,7 @@ https://github.com/xSAVIKx/agent-signals.
 | \`corpus/\` | One folder for each agent: the screens, a \`.yaml\` file for each screen, and \`coverage.yaml\`. |
 | \`schema/\` | The JSON schemas of the files. |
 | \`facts/\` | The facts, one Markdown file for each fact. |
+| \`fixtures/\` | Test files for the specs in docs/specs/ of the repository. |
 | \`corpus.json\` | An index of each agent and each screen, if it is in the archive. |
 | \`facts.json\` | An index of each fact, if it is in the archive. |
 | \`LICENSE\` | The license. |
@@ -68,7 +69,7 @@ fi
 
 for fmt in tar.gz zip; do
   (cd "$root" && TZ=UTC0 git -c tar.umask=022 archive --format="$fmt" -o "$out/$name.$fmt" \
-    "$@" HEAD corpus schema facts LICENSE)
+    "$@" HEAD corpus schema facts fixtures LICENSE)
 done
 
 # Write the list to a temporary name, so that it does not list itself.
