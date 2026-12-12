@@ -89,6 +89,27 @@ const (
 	// TriggerFail529: Claude Code gets HTTP 529 with an overloaded_error
 	// body. The other agents get the reply Text.
 	TriggerFail529 = "Fail with 529"
+	// TriggerFail429: HTTP 429, the usage limit of the account. The limit
+	// resets LimitReset after the request. Each answer has the header
+	// retry-after (LimitReset in seconds) and the fields of the real
+	// service, and no other retry help:
+	//   - Claude Code: a rate_limit_error body, and the headers
+	//     anthropic-ratelimit-unified-status: rejected, -reset,
+	//     -representative-claim: five_hour, -5h-status: rejected, -5h-reset
+	//     and -5h-utilization: 1.0. No overage header.
+	//   - Codex: a usage_limit_reached body with plan_type, resets_at and
+	//     resets_in_seconds, and the headers x-codex-primary-used-percent:
+	//     100, -window-minutes: 300, -reset-at, and
+	//     x-codex-secondary-used-percent: 50, -window-minutes: 10080,
+	//     -reset-at (one week later).
+	//   - agy and opencode: the OpenAI body with the type "requests" and the
+	//     code "rate_limit_exceeded", and the headers
+	//     x-ratelimit-limit-requests: 60, x-ratelimit-remaining-requests: 0
+	//     and x-ratelimit-reset-requests: 1h0m0s.
+	//   - gemini and cursor-agent get the reply Text.
+	//
+	// The log line has the kind "error 429".
+	TriggerFail429 = "Fail with 429"
 	// TriggerLate: Claude Code gets no status line and no byte until the
 	// client closes the connection, or for 2 minutes. A client time-out
 	// (API_TIMEOUT_MS) ends the request. The other agents get the reply Text.
@@ -113,6 +134,10 @@ const (
 	ReviewAllow = "<severity>5</severity>"
 	ReviewDeny  = "<severity>95</severity><category>Fixture Block</category>"
 )
+
+// LimitReset is the time from a TriggerFail429 request to the reset of the
+// usage limit.
+const LimitReset = time.Hour
 
 // The fixed texts of the answers.
 const (
