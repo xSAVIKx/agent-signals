@@ -44,7 +44,8 @@ Then it waited 5 s more and asserted that no new record came.
    `Stop` came within 7 s after the idle screen. No `Stop` came with a
    `terminationReason` for a cancel.
 3. The records of Escape and of the deny on the dialog had the same events
-   and the same keys. The hooks do not tell these two cases apart.
+   and the same keys. The values of the keys were not compared. So the
+   event names and the keys do not tell these two cases apart.
 4. `PreToolUse` came before the test saw the dialog, about 0.05 s after
    `PreInvocation`.
 5. After the approve, `Stop` had `terminationReason` `NO_TOOL_CALL` (fact
@@ -71,8 +72,10 @@ Then it waited 5 s more and asserted that no new record came.
 
 ## Mechanism
 
-agy ends a turn after Escape or a deny without its normal end path, so it
-calls neither `PostInvocation` nor `Stop`. This is the same as in fact 41.
+Not measured. A possible cause: agy ends a turn after Escape or a deny
+without its normal end path, so it calls neither `PostInvocation` nor
+`Stop`. The tests saw only the missing records. They did not read the
+code of agy. Fact 41 gives the same possible cause.
 
 ## Use
 
