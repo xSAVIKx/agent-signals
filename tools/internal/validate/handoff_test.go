@@ -129,6 +129,8 @@ func TestHandoffAllowed(t *testing.T) {
 		{"other field order", "format: handoff-note/1\nhandoff_id: 7f1c2a9e-0000-4000-8000-000000000001", "handoff_id: 7f1c2a9e-0000-4000-8000-000000000001\nformat: handoff-note/1"},
 		{"same agents", "to_agent: agy", "to_agent: claude"},
 		{"heading in a code block", "exists. Two tests pass.", "exists.\n\n```sh\n# install the tools\n## more\n```\n\nTwo tests pass."},
+		{"inline code with three backticks", "exists. Two tests pass.", "exists.\n\n```inline``` is not a fence.\n\nTwo tests pass."},
+		{"tilde fence with a backtick in its text", "exists. Two tests pass.", "exists.\n\n~~~ a`b\n# Notes\n~~~\n\nTwo tests pass."},
 		{"heading in a tilde block", "I will\nadd the test now.", "I will\n~~~\n## Notes\n~~~\nadd the test now."},
 	}
 	for _, c := range cases {

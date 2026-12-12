@@ -132,14 +132,17 @@ func splitHeadings(text, prefix string) (before string, names, parts []string) {
 
 // fenceMarker returns the fence marker at the start of line (three or more
 // backticks or tildes, after at most three spaces) and the text after it.
-// It returns an empty marker when the line is not a fence.
+// It returns an empty marker when the line is not a fence (CommonMark 0.31.2,
+// section 4.5).
 func fenceMarker(line string) (marker, rest string) {
 	trim := strings.TrimLeft(line, " ")
 	if len(line)-len(trim) > 3 || trim == "" || (trim[0] != '`' && trim[0] != '~') {
 		return "", ""
 	}
 	n := len(trim) - len(strings.TrimLeft(trim, trim[:1]))
-	if n < 3 {
+	// The info text of a backtick fence has no backtick. Such a line is
+	// inline code, not a fence.
+	if n < 3 || (trim[0] == '`' && strings.Contains(trim[n:], "`")) {
 		return "", ""
 	}
 	return trim[:n], trim[n:]
