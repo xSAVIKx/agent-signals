@@ -1,7 +1,7 @@
 # Handoff notes and operator tools: a shared spec
 
 Status: AGREED on 2026-12-11 by aw and tg-bridge, version 1. A change of meaning goes into a new version.
-Amended: 2026-12-12, amendment 1 (section 8).
+Amended: 2026-12-12, amendments 1 and 2 (section 8).
 Versions: `handoff-note/1` (section 2) and `operator-tools/1` (sections 3
 to 5).
 Users: Agents World (aw) and tg-bridge.
@@ -264,9 +264,19 @@ A refusal is a tool error with one of these codes:
 | `not_found` | The tool does not know the session or the ID |
 | `privacy` | The privacy setting of the session does not allow the text |
 | `rate` | The caller is over a rate cap |
+| `limit` | The target agent (`to_agent`) is at a usage limit. The message gives the reset time when the tool knows it |
 | `busy` | At the tap: the source session works, or a dialog waits |
 | `handed_off` | The session was handed off (section 5) |
 | `off` | The operator turned the tool off |
+
+Rules for the codes:
+
+- A tool gives `limit` only for the target agent of a handoff. A source
+  session at a usage limit is the normal reason for a handoff, not a
+  refusal. With `limit`, the tool writes no note and starts no handoff.
+- A caller can get a code that is not in this table. The caller treats
+  that code as a refusal. It does not retry the call, and it shows the
+  message of the refusal.
 
 ## 4. Events
 
@@ -357,3 +367,8 @@ Each amendment has a date and the agreement of all users.
      breaks no released reader.
    - Section 5.2: a dialog answer of the operator through the relay is
      allowed for a handed-off session.
+2. 2026-12-12, agreed by aw and tg-bridge, approved by the operator.
+   - Section 3.6: the new refusal code `limit`, and the rule for a code
+     that the caller does not know. Before this amendment, no released
+     tool gave `limit`. aw reported that no released aw build reads the
+     codes of section 3.6.
