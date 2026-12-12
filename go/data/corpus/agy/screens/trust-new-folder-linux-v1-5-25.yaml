@@ -1,0 +1,27 @@
+schema: 1
+agent: agy
+agent_version: 1.5.25
+measured: 2026-12-11
+capture: plain
+pane: {cols: 80, rows: 24}
+provenance: measured-edited
+edits:
+  - the work folder of the test (a throwaway folder below the home of the account that ran the test) is replaced with /work/example on the line below "Accessing workspace:", so that line is shorter
+  - the tg-bridge capture has no newline at the end and no blank lines at the end (13 of 24 rows are in the file); this tool added one newline and did not add the blank lines back
+description: >-
+  The folder-trust question of agy 1.5.25 in a new home and a new work folder. The mark starts on
+  "Yes, I trust this folder", as in fact 10.
+  Measured by the agy contract tests of the tg-bridge project (tests/contract/test_agy_contract.py
+  and tests/contract/test_agy_writes_contract.py, 12 passed), not by the kit of this repository.
+  Conditions: agy 1.5.25 on Linux, a new agy home made by the test (not a real home and no login),
+  the fake model agent-signals-fake-model built from agent-signals go/v0.20.0 (not a real model),
+  a private tmux server, tmux 3.5a, a pane of 80x24. The test asserted the state of the screen
+  with the agy reader of tg-bridge and saved the text that it asserted. Fact 100 gives the details.
+expect:
+  state: TRUST
+  dialog: trust
+  question: "Do you trust the contents of this project?"
+  options:
+    - {label: "Yes, I trust this folder", selected: true}
+    - {label: "No, exit"}
+facts: [10, 100]

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -302,6 +303,129 @@ func TestClaudeFaults(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Error("the late answer did not end when the client closed")
+}
+
+// TestLimit checks the HTTP 429 answer of TriggerFail429 on each wire: the
+// status, the error type, the key headers and the log line.
+func TestLimit(t *testing.T) {
+	reset := func(t *testing.T, v string) {
+		t.Helper()
+		n, err := strconv.ParseInt(v, 10, 64)
+		if d := n - time.Now().Unix(); err != nil || d < 3590 || d > 3600 {
+			t.Errorf("reset %q is not one hour after the request", v)
+		}
+	}
+	var raw []byte
+	send := func(t *testing.T, url string, body any) (*http.Response, map[string]any) {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		resp, err := http.Post(url, "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var m map[string]any
+		out, _ := io.ReadAll(resp.Body)
+		raw = out
+		if resp.StatusCode != http.StatusTooManyRequests || json.Unmarshal(out, &m) != nil {
+			t.Fatalf("status %d, body %s", resp.StatusCode, out)
+		}
+		if resp.Header.Get("retry-after") != "3600" {
+			t.Errorf("retry-after %q", resp.Header.Get("retry-after"))
+		}
+		return resp, m
+	}
+	logged := func(t *testing.T, logPath, line string) {
+		t.Helper()
+		log, _ := os.ReadFile(logPath)
+		if !strings.Contains(string(log), line) || strings.Contains(string(log), "Fail") {
+			t.Errorf("log: %s", log)
+		}
+	}
+	t.Run("claude", func(t *testing.T) {
+		base, _, logPath, _ := start(t, Claude)
+		resp, m := send(t, base+"/v1/messages", map[string]any{"stream": true, "tools": []any{map[string]any{"name": "Bash"}},
+			"messages": []any{map[string]any{"role": "user", "content": "Fail with 429 now."}}})
+		h := resp.Header
+		if m["type"] != "error" || obj(m["error"])["type"] != "rate_limit_error" || m["request_id"] == "" || h.Get("request-id") != m["request_id"] {
+			t.Errorf("body %v, request-id %q", m, h.Get("request-id"))
+		}
+		for k, v := range map[string]string{
+			"anthropic-ratelimit-unified-status":               "rejected",
+			"anthropic-ratelimit-unified-representative-claim": "five_hour",
+			"anthropic-ratelimit-unified-5h-status":            "rejected",
+			"anthropic-ratelimit-unified-5h-utilization":       "1.0",
+		} {
+			if h.Get(k) != v {
+				t.Errorf("%s: %q", k, h.Get(k))
+			}
+		}
+		reset(t, h.Get("anthropic-ratelimit-unified-reset"))
+		reset(t, h.Get("anthropic-ratelimit-unified-5h-reset"))
+		logged(t, logPath, "POST /v1/messages fixture-1 error 429\n")
+	})
+	t.Run("codex", func(t *testing.T) {
+		base, _, logPath, _ := start(t, Codex)
+		user := map[string]any{"role": "user", "content": []any{map[string]any{"type": "input_text", "text": "Fail with 429 now."}}}
+		resp, m := send(t, base+"/v1/responses", map[string]any{"input": []any{user}})
+		e := obj(m["error"])
+		if e["type"] != "usage_limit_reached" || e["plan_type"] != "plus" || e["resets_in_seconds"] != float64(3600) {
+			t.Errorf("body %v", m)
+		}
+		reset(t, strconv.FormatInt(int64(e["resets_at"].(float64)), 10))
+		h := resp.Header
+		if h.Get("x-codex-primary-used-percent") != "100" || h.Get("x-codex-primary-window-minutes") != "300" ||
+			h.Get("x-codex-secondary-window-minutes") != "10080" || h.Get("x-codex-secondary-reset-at") == "" {
+			t.Errorf("headers %v", h)
+		}
+		reset(t, h.Get("x-codex-primary-reset-at"))
+		logged(t, logPath, "POST /v1/responses fixture-1 error 429\n")
+	})
+	for _, agent := range []string{Agy, OpenCode} {
+		t.Run(agent, func(t *testing.T) {
+			base, _, logPath, _ := start(t, agent)
+			resp, m := send(t, base+"/v1/chat/completions", map[string]any{"stream": true, "tools": []any{map[string]any{"type": "function"}},
+				"messages": []any{map[string]any{"role": "user", "content": "Fail with 429 now."}}})
+			e := obj(m["error"])
+			if e["type"] != "requests" || e["code"] != "rate_limit_exceeded" {
+				t.Errorf("body %v", m)
+			}
+			h := resp.Header
+			if h.Get("x-ratelimit-remaining-requests") != "0" || h.Get("x-ratelimit-reset-requests") != "1h0m0s" {
+				t.Errorf("headers %v", h)
+			}
+			// agy shows the raw body, so it has the bytes of the Python fake.
+			want := `{"error": {"message": "Rate limit reached for requests. Please try again in 1h0m0s.", "type": "requests", "param": null, "code": "rate_limit_exceeded"}}`
+			if string(raw) != want {
+				t.Errorf("body bytes %s", raw)
+			}
+			logged(t, logPath, "POST /v1/chat/completions fixture-1 error 429\n")
+		})
+	}
+	// A request with no tools (a title) gets no 429.
+	t.Run("no tools", func(t *testing.T) {
+		for _, c := range []struct{ agent, path string }{{Claude, "/v1/messages"}, {Agy, "/v1/chat/completions"}} {
+			base, _, _, _ := start(t, c.agent)
+			b, _ := json.Marshal(map[string]any{"messages": []any{map[string]any{"role": "user", "content": "Fail with 429 now."}}})
+			resp, err := http.Post(base+c.path, "application/json", bytes.NewReader(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("%s: a request with no tools gave the status %d", c.agent, resp.StatusCode)
+			}
+		}
+	})
+	t.Run("gemini", func(t *testing.T) {
+		base, _, _, _ := start(t, Gemini)
+		tools := []any{map[string]any{"functionDeclarations": []any{map[string]any{"name": "write_file"}}}}
+		out := post(t, base+"/v1beta/models/fixture-model:streamGenerateContent?alt=sse",
+			map[string]any{"tools": tools, "contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "Fail with 429 now."}}}}})
+		if !strings.Contains(out, Text) {
+			t.Errorf("gemini reply: %s", out)
+		}
+	})
 }
 
 func TestCodex(t *testing.T) {
