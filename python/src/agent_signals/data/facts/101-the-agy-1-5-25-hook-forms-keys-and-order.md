@@ -116,8 +116,10 @@ Conditions:
   has `result`.
 - Fact 28: `Stop` added `executionNum`, `fullyIdle`, `terminationReason`
   and `error`. In agy 1.5.25, `Stop` also has `continuationActive`.
-- Fact 42, item 5: the order of a write with `1` on the dialog. The order
-  of item 5 for a shell command is the same.
+- Fact 42, item 5: the order of a write with `1` on the dialog starts
+  with `PreInvocation`. The order of item 5 for a shell command starts
+  with `SessionStart`, because it was the first prompt. After
+  `SessionStart`, the two orders are the same.
 - Fact 42, item 7: `Stop` had `terminationReason` `NO_TOOL_CALL` and
   `fullyIdle` `true`. Item 4 agrees.
 - Fact 28 named `transcript.jsonl` as the transcript. Facts 45 and 89
@@ -140,9 +142,14 @@ set and the order agree in each record.
 
 - A tool that writes agy hooks must write a flat list for
   `SessionStart`, `PreInvocation`, `PostInvocation` and `Stop`, and a
-  `matcher` group for `PreToolUse` and `PostToolUse`. One wrong handler
-  stops all hooks of the file, also the hooks of other tools in the same
-  file.
+  `matcher` group for `PreToolUse` and `PostToolUse`. Two wrong forms
+  have different results:
+  - A grouped handler under `Stop` (item 2) made the parse fail. Then no
+    hook of the file fired, also the hooks of other tools in the same
+    file.
+  - A flat list under `PreToolUse` or `PostToolUse` (item 1) gave no
+    error. agy ignored that list, and the other hooks fired. A tool
+    cannot find this form in the agy log.
 - After it writes the file, such a tool can read the agy log for
   `Failed to parse hooks file` at the first prompt.
 - A reader can take the event from `hookEventName` and the prompt from

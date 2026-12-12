@@ -76,9 +76,11 @@ calls neither `PostInvocation` nor `Stop`. This is the same as in fact 41.
 
 ## Use
 
-A reader that waits for `Stop` after Escape or a deny waits for ever. It
-must take the end of such a turn from the screen, or from the summaries
-database (fact 45). After `PreToolUse` with no `PostToolUse`, the hooks do
+No `Stop` came within 7 s after the idle screen. A longer wait was not
+measured. A reader must not wait for `Stop` after Escape or a deny. It
+must take the end of such a turn from the screen. Fact 45 measured the
+end of a turn in the summaries database on agy 1.4.7 only. This fact did
+not measure the database on agy 1.5.25. After `PreToolUse` with no `PostToolUse`, the hooks do
 not tell a running tool, a waiting dialog and a cancelled call apart.
 
 ## Incident
