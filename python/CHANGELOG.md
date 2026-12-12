@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.15.0...python-v0.16.0) (2026-12-12)
+
+
+### Features
+
+* **corpus:** add agy 1.5.25 screens and permission facts from the tg-bridge contract tests ([#244](https://github.com/xSAVIKx/agent-signals/issues/244)) ([f338f24](https://github.com/xSAVIKx/agent-signals/commit/f338f2442ef07c0aadec797e91ab2908190b71a6))
+* **corpus:** add the agy 1.5.25 hook facts from the tg-bridge contract tests ([#245](https://github.com/xSAVIKx/agent-signals/issues/245)) ([e91eb86](https://github.com/xSAVIKx/agent-signals/commit/e91eb868b6c7f7cc5c70dd4f9b976e4830b4a2b7))
+* **fake-model:** add the trigger "Fail with 429" for a usage limit ([#242](https://github.com/xSAVIKx/agent-signals/issues/242)) ([8b1ea54](https://github.com/xSAVIKx/agent-signals/commit/8b1ea549445fbed611c2411c115785be78e16943))
+
 ## [0.15.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.14.0...python-v0.15.0) (2026-11-22)
 
 
