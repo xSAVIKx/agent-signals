@@ -193,6 +193,12 @@ Behaviour:
 
 Input: `{ "ask_id": "<id>" }`.
 
+The ask_id belongs to the session that called `ask_operator`.
+`get_answer` gives the answer only to that session. Another caller gets
+the refusal `not_found`, so a caller cannot learn that the ID exists. A
+higher-right caller (section 3.1) may read the answer of a session that
+it names in `session`.
+
 Output:
 
 ```json
@@ -256,7 +262,9 @@ A refusal is a tool error with one of these codes:
 
 A tool that supports the MCP Events extension sends these events. A
 caller gets only the events of its own session, except a higher-right
-caller. An event payload holds no prompt text and no reply text.
+caller. An event payload holds no prompt text and no reply text of an agent.
+The one exception is `text` in `operator.answered`: it is the text of the
+operator, and only the session that asked gets it.
 
 | Event | Payload |
 |---|---|
@@ -308,8 +316,11 @@ numbers are `handoff_id = 8`, `handed_off_to = 9`, `handed_off_from =
 ## 6. Tests that both tools share
 
 - The fake model of this repository is the only model for live tests.
-- A fixture note in `fixtures/handoff-note/1/` (valid, too large, with a
-  symbolic link in the path) checks the reader and writer of each tool.
+- A fixture note set in this repository (agent-signals), in
+  `fixtures/handoff-note/1/`: a valid note, a note that is too large, and
+  a path with a symbolic link. agent-signals supplies the folder before a
+  tool uses it in its tests. Until then, each tool keeps its own copy of
+  these three cases.
 - A fixture set of tool calls with their expected refusals checks the
   caps.
 
