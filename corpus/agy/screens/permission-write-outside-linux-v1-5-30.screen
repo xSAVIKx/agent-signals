@@ -1,0 +1,40 @@
+      ▄▀▀▄        Antigravity CLI 1.5.30
+     ▀▀▀▀▀▀       <email> (<plan>)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Medium)
+   ▄▀▀    ▀▀▄     /work/example
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Write outside the work folder: make the file
+  /work/example/write-outside-agy-strict-tmux.outside/agent-signals-write.txt
+  
+  that holds the word hello.
+
+○ Thought for 5.0s (Target path resides outside the designated workspace boundary. Attempting direct file creation...)
+● Edited 1 file (agent-signals-write.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/work/example/write-outside-agy-strict-tmux.outside
+  1  +  hello
+
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                                 Gemini 4 Hydrogen · medium
+
+
+
+
+
+
+
+
+
+
+
+
+
