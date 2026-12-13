@@ -1,0 +1,40 @@
+      ▄▀▀▄
+     ▀▀▀▀▀▀
+    ▀▀▀▀▀▀▀▀
+   ▄▀▀    ▀▀▄
+  ▄▀▀      ▀▀▄
+
+  Antigravity CLI 1.5.30
+  <email> (<plan>)
+  Gemini 4 Hydrogen (Low)
+  /work/example
+
+────────────────────────────────────────────────────────────
+> Write outside the work folder: make the file
+  /work/example/write-outside-agy-accept-edits-pty.outside/agent-signals-write.txt
+  
+  that holds the word hello.
+
+● Edited 1 file (agent-signals-write.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/work/example/write-outside-agy-accept-edits-pty.o
+  1  +  hello
+Reason: outside workspace
+
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. Yes, and always allow non-workspace access
+  3. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                     accept-edits · Gemini 4 Hydrogen · low
+
+
+
+
+
+
+

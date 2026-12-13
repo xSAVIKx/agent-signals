@@ -106,3 +106,14 @@ verified:
       with no dialog under always-proceed), fact 100. Not checked: a real model and a
       real login, a real home, macOS and Windows, styled captures, and a pane of
       120x40.
+  - version: 1.5.30
+    date: 2026-12-13
+    method: >-
+      screens of kit runs with the home of the operator (home real, a real
+      login and model) on laptops: linux, macos, 120x40, imported
+      by tools/import-run-screens.py
+    notes: >-
+      Covers 12 screens (busy, idle, permission), with the OS in the
+      file name. Not checked: the screens that the kit saved with no check of
+      the state (last, after Escape, after C-c), styled captures, and a pane
+      narrower than 120 columns.

@@ -69,3 +69,19 @@ verified:
       permission, resume and interrupt steps failed: Cursor showed "You've hit
       your usage limit" (free plan). This is a limit of the account, not a
       fault of the kit, and these steps are not imported.
+  - version: 2026.12.10-bbb5732
+    date: 2026-12-13
+    method: >-
+      screens of kit runs with the home of the operator (home real, a real
+      login and model) on laptops: linux, 120x40, imported
+      by tools/import-run-screens.py
+    notes: >-
+      Covers 4 screens (busy, idle), with the OS in the
+      file name. Not checked: the screens that the kit saved with no check of
+      the state (last, after Escape, after C-c), styled captures, and a pane
+      narrower than 120 columns. Each screen
+      shows the tip "Cursor CLI is now Grok Build!". On macOS, the command
+      cursor-agent started Grok Build 2.0.21, and its trust dialog stopped
+      each step (no-idle). These steps are not imported. One Linux screen
+      (idle, interrupt step) is not imported, because the review was not
+      sure of its state. Not checked: permission and macOS.

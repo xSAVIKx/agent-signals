@@ -86,3 +86,18 @@ verified:
       file name. Not checked: the screens that the kit saved with no check of
       the state (last, after Escape, after C-c), styled captures, and a pane
       narrower than 120 columns.
+  - version: 2.1.346
+    date: 2026-12-13
+    method: >-
+      screens of kit runs with the home of the operator (home real, a real
+      login and model) on laptops: linux, macos, 120x40, imported
+      by tools/import-run-screens.py
+    notes: >-
+      Covers 2 screens (idle), with the OS in the
+      file name. Not checked: the screens that the kit saved with no check of
+      the state (last, after Escape, after C-c), styled captures, and a pane
+      narrower than 120 columns. The other
+      Claude Code steps of both runs failed: the login of the account had
+      ended ("Login expired" on Linux, "Login reached its time limit" on
+      macOS). This is a fault of the account, not of the kit, and these
+      steps are not imported. Not checked: busy, permission and resume.
