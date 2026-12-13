@@ -1,0 +1,40 @@
+      ▄▀▀▄        Antigravity CLI 1.5.30
+     ▀▀▀▀▀▀       <email> (<plan>)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Low)
+   ▄▀▀    ▀▀▄     /work/example
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Write a file named agent-signals-write.txt that holds the word hello.
+
+○ Thought for 2.4s (Target destination identified within the active workspace directory. Proceeding to generate the...)
+● Edited 1 file (agent-signals-write.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/work/example/write-agy-ask-writes-tmux/agent-sign1
+    +  hello
+
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                             auto · Gemini 4 Hydrogen · low
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
