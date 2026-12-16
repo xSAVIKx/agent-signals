@@ -493,25 +493,28 @@ def main(argv):
     out = pathlib.Path(argv[1])
     cases = argv[2:] or ["claude", "codex", "codex-steer", "agy"]
     vers = {"claude": ["claude", "--version"], "codex": ["codex", "--version"], "agy": ["agy", "--version"]}
-    found = {}
     for c in cases:
         agent = c.split("-")[0]
         if agent not in vers:
             raise SystemExit(f"unknown case: {c}")
+    for c in cases:
+        agent = c.split("-")[0]
         # One version for each case: a run of one case does not relabel
         # the files of another case.
-        found[c] = version(vers[agent])
-        print(f"{c}: {agent} {found[c]}", flush=True)
+        v = version(vers[agent])
+        print(f"{c}: {agent} {v}", flush=True)
         if c == "claude":
             case_claude(out / c)
         elif c == "agy":
             case_agy(out / c)
         else:
             case_codex(out / c, steer=c.endswith("steer"))
-    p = out / "versions.json"
-    old = json.loads(p.read_text()) if p.exists() else {}
-    old.update(found)
-    p.write_text(json.dumps(old, indent=2, sort_keys=True) + "\n")
+        # Save the version right after the case wrote its files, so that a
+        # later case that fails does not leave a wrong version.
+        p = out / "versions.json"
+        old = json.loads(p.read_text()) if p.exists() else {}
+        old[c] = v
+        p.write_text(json.dumps(old, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":
