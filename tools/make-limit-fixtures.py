@@ -36,11 +36,14 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
+import socket
 import signal
 import subprocess
 import sys
 import tempfile
+import pwd
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -49,7 +52,7 @@ COLS, ROWS = 120, 40
 PROMPT = "Fail with 429 please."
 HOLD = "Count from 1 to 1000."
 PROMPT_RX = re.compile(re.escape(PROMPT) + "|" + re.escape(HOLD))
-UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 # Fixed answers to the screens before the idle screen: (regex, keys).
 PRE = {
@@ -77,8 +80,13 @@ class Run:
         self.root = pathlib.Path(tempfile.mkdtemp(prefix="limit-"))
         self.home = self.root / "home"
         self.work = self.root / "work"
-        self.home.mkdir()
-        self.work.mkdir()
+        self.out = self.root / "out"  # The files of the case, before the move to OUT.
+        try:
+            for d in (self.home, self.work, self.out):
+                d.mkdir()
+        except OSError:
+            shutil.rmtree(self.root, ignore_errors=True)
+            raise
         self.sock = self.root / "tmux.sock"
         self.hooks = self.root / "hooks.jsonl"
         self.fake = None
@@ -113,7 +121,7 @@ class Run:
         rec = self.root / "record.sh"
         rec.write_text('#!/bin/sh\n{ cat; echo; } >>"$1"\n')
         rec.chmod(0o700)
-        return f"{rec} {self.hooks}"
+        return f"{shlex.quote(str(rec))} {shlex.quote(str(self.hooks))}"
 
     def tmux(self, *args, check=True):
         return subprocess.run(["tmux", "-S", str(self.sock), *args], check=check,
@@ -201,6 +209,7 @@ class Run:
     def stop(self):
         self.stop_pane()
         pids = session_pids(self.sessions)
+        pids += root_pids(self.root)
         pids += descendants(pids)
         if self.fake is not None:
             pids.append(self.fake.pid)
@@ -218,21 +227,25 @@ class Run:
 
 def stop_pids(pids):
     """Send SIGTERM to each pid, wait 10 s, then send SIGKILL."""
+    pids = [p for p in set(pids) if p != os.getpid()]
     for pid in pids:
         try:
             os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
+        except OSError:
             pass
     end = time.monotonic() + 10
     while time.monotonic() < end and any(alive(p) for p in pids):
         time.sleep(0.2)
     for pid in pids:
         if alive(pid):
-            os.kill(pid, signal.SIGKILL)
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
 
 
 def descendants(pids):
-    """The pids under each pid, from /proc (Linux) or ps."""
+    """The pids under each pid, from ps."""
     out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
     children = {}
     for line in out.splitlines():
@@ -253,12 +266,39 @@ def session_pids(sids):
 
 
 def alive(pid):
+    """True while the process runs. A zombie and a pid of another user count as ended."""
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except OSError:
         return False
-    st = pathlib.Path(f"/proc/{pid}/stat")
-    return not (st.exists() and ") Z " in st.read_text())
+    try:
+        return ") Z " not in pathlib.Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return True  # No /proc (macOS): kill(pid, 0) is the answer.
+
+
+def root_pids(root):
+    """The pids of the processes of this user whose cwd or environment
+    names the run folder. A daemon that left the process tree of the pane
+    (fact 067) is found this way. Linux only: other systems have no /proc."""
+    found = []
+    key = str(root).encode()
+    for d in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            if d.stat().st_uid != os.getuid() or int(d.name) == os.getpid():
+                continue
+            if key in os.readlink(d / "cwd").encode() or key in (d / "environ").read_bytes():
+                found.append(int(d.name))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def publish(src, out):
+    """Replace OUT/<case> with the files of a case that ended with no error."""
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(src, out)
 
 
 class Scrub:
@@ -267,15 +307,25 @@ class Scrub:
         self.uuids = {}
 
     def text(self, s):
-        s = s.replace(str(self.run.work), "/work/example").replace(str(self.run.home), "~")
-        # Claude Code names its project folder after the work folder.
-        s = s.replace(re.sub(r"[^A-Za-z0-9]", "-", str(self.run.work)), "-work-example")
-        s = s.replace(str(self.run.root), "/tmp/run")
-        s = re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:<port>", s)
+        # The path that a process gives and the real path can differ, for
+        # example /var/folders and /private/var/folders on macOS.
+        pairs = []
+        for path, to in ((self.run.work, "/work/example"), (self.run.home, "~"), (self.run.root, "/tmp/run")):
+            for form in {str(path), os.path.realpath(path)}:
+                pairs.append((form, to))
+                # Claude Code names its project folder after the work folder.
+                if to == "/work/example":
+                    pairs.append((re.sub(r"[^A-Za-z0-9]", "-", form), "-work-example"))
+        for form, to in sorted(pairs, key=lambda p: -len(p[0])):
+            s = s.replace(form, to)
+        s = re.sub(r"(127\.0\.0\.1|localhost|\[::1\]):\d+", r"\1:<port>", s)
+        for name, to in ((socket.gethostname(), "host"), (pwd.getpwuid(os.getuid()).pw_name, "dev")):
+            if len(name) >= 3:
+                s = re.sub(r"\b" + re.escape(name) + r"\b", to, s)
         return UUID.sub(self.uuid, s)
 
     def uuid(self, m):
-        u = m.group(0)
+        u = m.group(0).lower()
         if u not in self.uuids:
             self.uuids[u] = "00000000-0000-4000-8000-%012d" % (len(self.uuids) + 1)
         return self.uuids[u]
@@ -314,9 +364,9 @@ def case_claude(out):
         s = r.settle()
         time.sleep(5)  # A later hook of the same turn can still come.
         sc = Scrub(r)
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "screen.txt").write_text(sc.text(s))
-        write_jsonl(out / "hooks.jsonl", jsonl(r.hooks), sc)
+        (r.out / "screen.txt").write_text(sc.text(s))
+        write_jsonl(r.out / "hooks.jsonl", jsonl(r.hooks), sc)
+        publish(r.out, out)
     finally:
         r.stop()
 
@@ -367,10 +417,10 @@ def case_codex(out, steer):
         s = r.settle()
         time.sleep(5)
         sc = Scrub(r)
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "screen.txt").write_text(sc.text(s))
-        write_jsonl(out / "hooks.jsonl", jsonl(r.hooks), sc)
-        write_jsonl(out / "rollout.jsonl", rollout(r), sc)
+        (r.out / "screen.txt").write_text(sc.text(s))
+        write_jsonl(r.out / "hooks.jsonl", jsonl(r.hooks), sc)
+        write_jsonl(r.out / "rollout.jsonl", rollout(r), sc)
+        publish(r.out, out)
     finally:
         r.stop()
 
@@ -385,8 +435,7 @@ def case_agy(out):
         r.wait_regex(r"429")
         s = r.settle()
         sc = Scrub(r)
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "screen.txt").write_text(sc.text(s))
+        (r.out / "screen.txt").write_text(sc.text(s))
         r.stop_pane()
         # The headless mode: one user line on stdin, stream-json out.
         line = json.dumps({"event": "user", "message": {"role": "user", "content": PROMPT}})
@@ -403,14 +452,17 @@ def case_agy(out):
             # The tool list of the init line is long and not needed.
             if isinstance(rec.get("init"), dict) and "tools" in rec["init"]:
                 rec["init"]["tools"] = "<%d tools>" % len(rec["init"]["tools"])
-        write_jsonl(out / "stream.jsonl", recs, sc)
-        (out / "stream-exit.txt").write_text(f"{p.returncode}\n")
-        (out / "stream-stderr.txt").write_text(sc.text(stderr))
+        write_jsonl(r.out / "stream.jsonl", recs, sc)
+        (r.out / "stream-exit.txt").write_text(f"{p.returncode}\n")
+        (r.out / "stream-stderr.txt").write_text(sc.text(stderr))
+        publish(r.out, out)
     finally:
         r.stop()
 
 
 def main(argv):
+    # SIGTERM ends the script through its finally blocks, as Ctrl-C does.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     if len(argv) < 2:
         raise SystemExit(__doc__)
     out = pathlib.Path(argv[1])

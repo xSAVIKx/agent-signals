@@ -53,9 +53,11 @@ The screens keep the exact characters of the pane. Claude Code writes a
 no-break space (U+00A0) after `❯`, and `cases.json` gives it as
 `\u00a0`.
 
-The times and the reset times are the times of the run. In
-`codex/rollout.jsonl`, `rate_limits.primary.resets_at` is the
-`started_at` of the turn plus 3,600 s.
+The times and the reset times are the times of the run. The fake model
+sets the reset one hour after the time of the 429 request. In
+`rollout.jsonl`, `rate_limits.primary.resets_at` is near the
+`started_at` of the turn plus 3,600 s: the held turn of `codex-steer`
+started before the 429 request.
 
 ## Cases
 

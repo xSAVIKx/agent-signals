@@ -35,7 +35,7 @@
         "records": [{"hook_event_name": "UserPromptSubmit", "prompt": "Fail with 429 please."}],
         "absent": [{"hook_event_name": "Stop"}]
       },
-      "why": "A 429 turn fires UserPromptSubmit, with transcript_path and turn_id, and no Stop."
+      "why": "A 429 turn fires UserPromptSubmit and no Stop. The payload has transcript_path and turn_id; the check does not test them."
     },
     {
       "name": "codex-rollout-limit",
@@ -49,7 +49,7 @@
         ],
         "same": ["payload.turn_id"]
       },
-      "why": "The rollout holds a token_count with the primary limit at 100 percent and its resets_at, then a task_complete with usage_limit_exceeded."
+      "why": "The rollout holds a token_count with the primary limit at 100 percent, then a task_complete with usage_limit_exceeded. The check does not test resets_at."
     },
     {
       "name": "codex-screen",
@@ -120,7 +120,7 @@
           {"event": "result", "result.status": "ERROR", "result.response": "", "result.finished_reason": "error", "result.usage.total_tokens": 0}
         ]
       },
-      "why": "agy -p ends the turn with a result event: status ERROR, an empty response, the 429 text in error, and zero tokens."
+      "why": "agy -p ends the turn with a result event: status ERROR, an empty response and zero tokens. The 429 text is in error; the check does not test it."
     },
     {
       "name": "agy-stream-stderr",

@@ -109,9 +109,12 @@ func checkLimitFixtures(root string, add addFunc) {
 	}
 	// Each file of the folder is in a case, or it is a file of the set.
 	set := map[string]bool{"README.md": true, "cases.json": true, "versions.json": true}
-	_ = filepath.WalkDir(dir, func(full string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	err = filepath.WalkDir(dir, func(full string, d os.DirEntry, err error) error {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel, _ := filepath.Rel(dir, full)
 		rel = filepath.ToSlash(rel)
@@ -126,6 +129,9 @@ func checkLimitFixtures(root string, add addFunc) {
 		}
 		return nil
 	})
+	if err != nil {
+		add(limitDir, "%s", oneLine(err))
+	}
 }
 
 // limitProblems returns each expectation that the file does not meet.
@@ -157,20 +163,42 @@ func limitProblems(e limitExpect, file []byte) []string {
 	if err != nil {
 		return append(out, err.Error())
 	}
-	var matched []map[string]any
+	hit := make([]bool, len(recs))
 	for _, want := range e.Records {
+		if len(want) == 0 {
+			out = append(out, "a records object is empty")
+			continue
+		}
 		found := false
-		for _, r := range recs {
+		for i, r := range recs {
 			if matches(r, want) {
 				found = true
-				matched = append(matched, r)
+				hit[i] = true
 			}
 		}
 		if !found {
 			out = append(out, "no line matches "+describe(want))
 		}
 	}
+	// Each line goes in once, also when it matches two records objects.
+	var matched []map[string]any
+	for i, r := range recs {
+		if hit[i] {
+			matched = append(matched, r)
+		}
+	}
 	for _, not := range e.Absent {
+		if len(not) == 0 {
+			out = append(out, "an absent object is empty")
+			continue
+		}
+		// A key that no line holds is a typo: the check would pass with
+		// no meaning.
+		for k := range not {
+			if !anyHolds(recs, k) {
+				out = append(out, "no line holds the absent key "+k)
+			}
+		}
 		for _, r := range recs {
 			if matches(r, not) {
 				out = append(out, "a line matches the absent "+describe(not))
@@ -211,8 +239,11 @@ func jsonLines(file []byte) ([]map[string]any, error) {
 		dec := json.NewDecoder(strings.NewReader(line))
 		dec.UseNumber()
 		var r map[string]any
-		if err := dec.Decode(&r); err != nil {
+		if err := dec.Decode(&r); err != nil || r == nil {
 			return nil, errors.New("line " + strconv.Itoa(i+1) + " is not a JSON object")
+		}
+		if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+			return nil, errors.New("line " + strconv.Itoa(i+1) + " has text after the JSON object")
 		}
 		out = append(out, r)
 	}
@@ -244,10 +275,11 @@ func lookup(r map[string]any, dotted string) (any, bool) {
 	return cur, true
 }
 
-// jsonEqual compares two decoded JSON values. Numbers compare by value, so
-// 100 equals 100.0.
+// jsonEqual compares two decoded JSON values. Numbers compare by value at
+// each depth, so 100 equals 100.0.
 func jsonEqual(a, b any) bool {
-	if x, ok := a.(json.Number); ok {
+	switch x := a.(type) {
+	case json.Number:
 		y, ok := b.(json.Number)
 		if !ok {
 			return false
@@ -255,10 +287,41 @@ func jsonEqual(a, b any) bool {
 		fx, ex := x.Float64()
 		fy, ey := y.Float64()
 		return ex == nil && ey == nil && fx == fy
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for k, v := range x {
+			w, ok := y[k]
+			if !ok || !jsonEqual(v, w) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		y, ok := b.([]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if !jsonEqual(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	default:
+		return a == b
 	}
-	ja, _ := json.Marshal(a)
-	jb, _ := json.Marshal(b)
-	return bytes.Equal(ja, jb)
+}
+
+func anyHolds(recs []map[string]any, dotted string) bool {
+	for _, r := range recs {
+		if _, ok := lookup(r, dotted); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func describe(m map[string]any) string {
