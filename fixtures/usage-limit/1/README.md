@@ -66,12 +66,14 @@ hold:
 
 - `records`: each object must match at least one line of a JSONL file. A
   key is a dotted path, for example `payload.error.codex_error_info`. A
-  value must be equal as JSON, so `100` matches `100.0`.
+  value must be equal as JSON, so `100` matches `100.0`. Numbers compare
+  by their exact value, also in a nested object or list.
 - `absent`: no line may match one of these objects.
 - `same`: each named path has one value in all the lines that matched
   `records` and that hold the path. At least two such lines must hold
   it.
 - `lines`: each text is part of a line of a text file.
+- `exact`: the whole text file, with or without one line end at the end.
 - `state`: the state of the pane screen that a person read: `IDLE`,
   `BUSY` or `PERMISSION`.
 

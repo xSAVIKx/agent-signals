@@ -135,7 +135,7 @@
       "name": "agy-stream-exit",
       "agent": "agy",
       "file": "agy/stream-exit.txt",
-      "expect": {"lines": ["3"]},
+      "expect": {"exact": "3"},
       "why": "agy -p ends with exit code 3."
     }
   ]

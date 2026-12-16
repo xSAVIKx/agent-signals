@@ -22,7 +22,8 @@ server (120 x 40). The agent gets no login and no network: the fake model
 answers on the loopback address. No real account is used, and a run has
 no cost.
 
-The script writes OUT/<case>/ and OUT/versions.json. It scrubs the files:
+The script writes OUT/<case>/, and the agent version of each case in
+OUT/versions.json. It scrubs the files:
 the home folder becomes ~, the work folder /work/example, each UUID a
 fixed UUID in the order of its first use, and the port of the fake model
 <port>. It does not write cases.json: a person reads each file and writes
@@ -200,22 +201,27 @@ class Run:
 
     def stop_pane(self):
         """Stop the tmux server and each process of its panes, by pid."""
-        r = self.tmux("list-panes", "-a", "-F", "#{pane_pid}", check=False)
-        pids = [int(p) for p in r.stdout.split() if p.isdigit()]
+        pids = []
+        try:
+            r = self.tmux("list-panes", "-a", "-F", "#{pane_pid}", check=False)
+            pids = [int(p) for p in r.stdout.split() if p.isdigit()]
+        except OSError as e:  # No tmux: no pane to stop.
+            print(f"cleanup: {e}", file=sys.stderr)
         pids += descendants(pids)
-        self.tmux("kill-server", check=False)
+        try:
+            self.tmux("kill-server", check=False)
+        except OSError:
+            pass
         stop_pids(pids)
 
     def stop(self):
-        self.stop_pane()
-        pids = session_pids(self.sessions)
-        pids += root_pids(self.root)
-        pids += descendants(pids)
-        if self.fake is not None:
-            pids.append(self.fake.pid)
-        stop_pids(pids)
-        if self.fake is not None:
-            self.fake.wait()
+        # Each stage runs also when an earlier stage fails, so that the fake
+        # model always stops and the folder always goes.
+        for stage in (self.stop_pane, self.stop_rest):
+            try:
+                stage()
+            except Exception as e:  # noqa: BLE001 - report and go on
+                print(f"cleanup: {stage.__name__}: {e}", file=sys.stderr)
         # A process can write one last file while it ends: try again.
         for _ in range(20):
             shutil.rmtree(self.root, ignore_errors=True)
@@ -223,6 +229,15 @@ class Run:
                 return
             time.sleep(0.5)
         raise SystemExit(f"cannot delete {self.root}")
+
+    def stop_rest(self):
+        """Stop the fake model and each other process of the case."""
+        pids = [self.fake.pid] if self.fake is not None else []
+        pids += session_pids(self.sessions) + root_pids(self.root)
+        pids += descendants(pids)
+        stop_pids(pids)
+        if self.fake is not None:
+            self.fake.wait(10)
 
 
 def stop_pids(pids):
@@ -245,8 +260,11 @@ def stop_pids(pids):
 
 
 def descendants(pids):
-    """The pids under each pid, from ps."""
-    out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+    """The pids under each pid, from ps. No ps: no pids."""
+    try:
+        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+    except OSError:
+        return []
     children = {}
     for line in out.splitlines():
         p, pp = line.split()
@@ -261,7 +279,10 @@ def descendants(pids):
 
 def session_pids(sids):
     """The pids of the processes in each session ID."""
-    out = subprocess.run(["ps", "-A", "-o", "pid=,sid="], capture_output=True, text=True).stdout
+    try:
+        out = subprocess.run(["ps", "-A", "-o", "pid=,sid="], capture_output=True, text=True).stdout
+    except OSError:
+        return []
     return [int(p) for p, sid in (line.split() for line in out.splitlines()) if int(sid) in sids]
 
 
@@ -319,9 +340,13 @@ class Scrub:
         for form, to in sorted(pairs, key=lambda p: -len(p[0])):
             s = s.replace(form, to)
         s = re.sub(r"(127\.0\.0\.1|localhost|\[::1\]):\d+", r"\1:<port>", s)
+        # The account and host names only in a path or an address, so that
+        # an account named "user" does not change "role": "user".
         for name, to in ((socket.gethostname(), "host"), (pwd.getpwuid(os.getuid()).pw_name, "dev")):
-            if len(name) >= 3:
-                s = re.sub(r"\b" + re.escape(name) + r"\b", to, s)
+            if name:
+                n = re.escape(name)
+                s = re.sub(r"(?<=/)" + n + r"(?=/|$|\")", to, s)
+                s = re.sub(r"(?<=@)" + n + r"\b|\b" + n + r"(?=@)", to, s)
         return UUID.sub(self.uuid, s)
 
     def uuid(self, m):
@@ -473,8 +498,10 @@ def main(argv):
         agent = c.split("-")[0]
         if agent not in vers:
             raise SystemExit(f"unknown case: {c}")
-        found[agent] = version(vers[agent])
-        print(f"{c}: {agent} {found[agent]}", flush=True)
+        # One version for each case: a run of one case does not relabel
+        # the files of another case.
+        found[c] = version(vers[agent])
+        print(f"{c}: {agent} {found[c]}", flush=True)
         if c == "claude":
             case_claude(out / c)
         elif c == "agy":

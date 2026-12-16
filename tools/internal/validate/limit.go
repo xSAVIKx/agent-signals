@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,6 +29,7 @@ type limitExpect struct {
 	Absent  []map[string]any `json:"absent"`
 	Same    []string         `json:"same"`
 	Lines   []string         `json:"lines"`
+	Exact   *string          `json:"exact"`
 	State   string           `json:"state"`
 }
 
@@ -140,9 +142,16 @@ func limitProblems(e limitExpect, file []byte) []string {
 	if e.State != "" && !limitStates[e.State] {
 		out = append(out, "state is not IDLE, BUSY or PERMISSION")
 	}
-	empty := len(e.Records) == 0 && len(e.Absent) == 0 && len(e.Same) == 0 && len(e.Lines) == 0
+	empty := len(e.Records) == 0 && len(e.Absent) == 0 && len(e.Same) == 0 && len(e.Lines) == 0 && e.Exact == nil
 	if empty {
-		out = append(out, "expect holds no records, absent or lines")
+		out = append(out, "expect holds no records, absent, lines or exact")
+	}
+	// exact: the whole file, with or without one line end at the end.
+	if e.Exact != nil {
+		f := string(file)
+		if f != *e.Exact && f != *e.Exact+"\n" {
+			out = append(out, "the file is not exactly "+quote(*e.Exact))
+		}
 	}
 	if len(e.Same) > 0 && len(e.Records) == 0 {
 		out = append(out, "same needs records")
@@ -284,9 +293,11 @@ func jsonEqual(a, b any) bool {
 		if !ok {
 			return false
 		}
-		fx, ex := x.Float64()
-		fy, ey := y.Float64()
-		return ex == nil && ey == nil && fx == fy
+		// big.Rat keeps each digit, so 9007199254740993 differs from
+		// 9007199254740992, and 1e400 does not overflow.
+		rx, okx := new(big.Rat).SetString(string(x))
+		ry, oky := new(big.Rat).SetString(string(y))
+		return okx && oky && rx.Cmp(ry) == 0
 	case map[string]any:
 		y, ok := b.(map[string]any)
 		if !ok || len(x) != len(y) {

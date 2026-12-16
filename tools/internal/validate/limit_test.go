@@ -45,10 +45,14 @@ func TestLimitExpectations(t *testing.T) {
 		{"text after a line", `{"records": [{"a": "x"}]}`, "{\"a\": \"x\"} junk\n", []string{"line 1 has text after the JSON object"}},
 		{"absent key typo", `{"absent": [{"hook_event_nme": "Stop"}]}`, hooks, []string{"no line holds the absent key hook_event_nme"}},
 		{"empty objects", `{"records": [{}], "absent": [{}]}`, hooks, []string{"a records object is empty", "an absent object is empty"}},
+		{"big integers differ", `{"records": [{"n": 9007199254740992}]}`, "{\"n\": 9007199254740993}\n", []string{"no line matches"}},
+		{"big exponent", `{"records": [{"n": 1e400}]}`, "{\"n\": 10e399}\n", nil},
+		{"exact found", `{"exact": "3"}`, "3\n", nil},
+		{"exact differs", `{"exact": "3"}`, "13\n", []string{`the file is not exactly "3"`}},
 		{"line found", `{"lines": ["\u00a0Resend"]}`, "❯\u00a0Resend your message\n", nil},
 		{"line not found", `{"lines": [" Resend"]}`, "❯\u00a0Resend your message\n", []string{`no line holds " Resend"`}},
 		{"bad state", `{"state": "WAITING", "lines": ["x"]}`, "x\n", []string{"state is not IDLE, BUSY or PERMISSION"}},
-		{"empty", `{"state": "IDLE"}`, "x\n", []string{"expect holds no records, absent or lines"}},
+		{"empty", `{"state": "IDLE"}`, "x\n", []string{"expect holds no records, absent, lines or exact"}},
 		{"not JSON lines", `{"records": [{"a": 1}]}`, "{\"a\": 1}\nnot json\n", []string{"line 2 is not a JSON object"}},
 	}
 	for _, r := range runs {
