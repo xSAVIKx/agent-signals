@@ -41,7 +41,7 @@ Each job has a task file. Follow the task file step by step.
 | `docs/versioning.md` | The versions of the corpus and of the libraries, and the tags. |
 | `docs/design/` | The design of the probes, of the agent kit and of the traces. |
 | `docs/specs/` | Specs that more than one tool uses, one file for each version. |
-| `fixtures/` | Test files for the specs in `docs/specs/`, one folder for each format version. |
+| `fixtures/` | Test files for the specs in `docs/specs/`, and the usage-limit records of the agents (`fixtures/usage-limit/1/`, made by `tools/make-limit-fixtures.py`). One folder for each format version. |
 
 ## Checks before a commit
 

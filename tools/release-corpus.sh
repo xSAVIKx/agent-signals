@@ -49,7 +49,7 @@ https://github.com/xSAVIKx/agent-signals.
 | \`corpus/\` | One folder for each agent: the screens, a \`.yaml\` file for each screen, and \`coverage.yaml\`. |
 | \`schema/\` | The JSON schemas of the files. |
 | \`facts/\` | The facts, one Markdown file for each fact. |
-| \`fixtures/\` | Test files for the specs in docs/specs/ of the repository. |
+| \`fixtures/\` | Test files for the specs in docs/specs/ of the repository, and the usage-limit records of the agents. |
 | \`corpus.json\` | An index of each agent and each screen, if it is in the archive. |
 | \`facts.json\` | An index of each fact, if it is in the archive. |
 | \`LICENSE\` | The license. |

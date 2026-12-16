@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.177.1)
+     /work/example
+
+  To get started, describe a task or try one of these commands:
+
+  /init - create an AGENTS.md file with instructions for Codex
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+
+
+› Count from 1 to 1000.
+
+› Fail with 429 please.
+
+
+■ You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/
+usage to purchase more credits or try again at 10:33 PM.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                            ⚠ 5h limit: only <1% left · resets at 22:33
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol default · /work/example · Fixture
+  ← for agents · ? for shortcuts                                                               ⚠ 1 warning · f2 to view

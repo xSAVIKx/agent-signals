@@ -1,0 +1,2 @@
+error: request failed (code 429): {"error": {"message": "Rate limit reached for requests. Please try again in 1h0m0s.", "type": "requests", "param": null, "code": "rate_limit_exceeded"}}
+AGY_ERROR: {"short_error":"request failed (code 429): {\"error\": {\"message\": \"Rate limit reached for requests. Please try again in 1h0m0s.\", \"type\": \"requests\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}","retryable":false,"error_id":"00000000-0000-4000-8000-000000000003-1"}

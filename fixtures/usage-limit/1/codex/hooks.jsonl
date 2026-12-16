@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-4000-8000-000000000001", "turn_id": "00000000-0000-4000-8000-000000000002", "transcript_path": "~/.codex/sessions/2026/12/16/rollout-2026-12-16T21-32-53-00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/example", "hook_event_name": "UserPromptSubmit", "model": "gpt-6.2-sol", "permission_mode": "default", "prompt": "Fail with 429 please."}
