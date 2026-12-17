@@ -21,7 +21,7 @@ findings 33 to 55 are new on 2026-12-17. The files of 2026-11-04 and
 `corpus/<agent>/` on this branch, with the kit screens of pull request
 #251. "Newest released" is the npm `latest` tag, or the newest GitHub
 release that is not marked as a pre-release. A pre-release is in
-parentheses. The versions were read on 2026-12-17.
+parentheses. This review read the versions on 2026-12-17.
 
 | Agent | Newest in facts | Newest in corpus | Newest released | Source of the release |
 |---|---|---|---|---|
@@ -44,9 +44,9 @@ of the Cursor CLI and Gemini CLI are older than the corpus. Copilot CLI is
 start. opencode 1 is 1 release behind. opencode 2 is 14 releases behind.
 
 The Gemini CLI screen of 0.73.0 comes from one kit step only. The commit
-of pull request #251 says that the Gemini API key was not valid on Linux
-and that the Claude Code login had ended on both laptops. The failed
-steps are not in the corpus.
+of pull request #251 says that the Gemini API key was not valid on Linux.
+It also says that the Claude Code login had ended on both laptops. The
+failed steps are not in the corpus.
 
 For the Cursor CLI, the version is the download URL in the install script.
 The Cursor CLI has no public release notes on GitHub. On 2026-12-17, the
@@ -77,12 +77,12 @@ these sources:
 - agy: the GitHub releases `1.5.12`, `1.5.13` and `1.5.14`.
 - Gemini CLI: the GitHub releases `v0.69.0` and `v0.70.0`.
 
-For the findings 33 to 55, the quotes were downloaded on 2026-12-17 from
-these sources:
+For the findings 33 to 55, this review downloaded the quotes on 2026-12-17
+from these sources:
 
 - Claude Code: `CHANGELOG.md` on the `main` branch of
-  `anthropics/claude-code`. The sections 2.1.331 to 2.1.351 were read
-  with a web fetch tool. The tool gave excerpts of 125 characters or
+  `anthropics/claude-code`. This review read the sections 2.1.331 to
+  2.1.351 with a web fetch tool. The tool gave excerpts of 125 characters or
   fewer. A quote that ends in `[...]` can be longer in the source.
 - Codex CLI: the GitHub releases `rust-v0.172.0` to `rust-v0.178.0`.
 - agy: the GitHub releases `1.5.15` to `1.5.32`.
@@ -607,7 +607,8 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
   error classification to treat `third-party quota reached` responses as
   hard quota exhaustion instead of transient rate limits even when
   structured error metadata is absent." (1.5.32)
-- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.28>
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.28>,
+  <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.32>
 - Facts at risk: 099. The screen after a 429 can now show other text
   after fewer retries.
 - Measurement: the 429 scenario of fact 099 on 1.5.32.
@@ -714,16 +715,17 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
 
 ## Not covered
 
-- The findings 1 to 32 were not checked again on 2026-12-17.
-- The Claude Code sections 2.1.338 and 2.1.339 were read only in part,
-  because the web fetch tool cut the text. The npm `stable` tag of Claude
+- This review did not check the findings 1 to 32 again on 2026-12-17.
+- This review read the Claude Code sections 2.1.338 and 2.1.339 only in
+  part, because the web fetch tool cut the text. The npm `stable` tag of Claude
   Code is 2.1.345. The table gives the `latest` tag.
 - The Copilot CLI quotes come from `changelog.md`, not from the GitHub
-  releases. The section 1.0.115 was read only in part.
+  releases. This review read the section 1.0.115 only in part.
 - The Codex CLI releases 0.176.1, 0.177.1, 0.177.3 and 0.177.4 had no
-  line that the keyword search found. Their compare pages were not read.
-- The Cursor CLI install script and pages were read, but the program that
-  the script installs was not run.
+  line that the keyword search found. This review did not read their
+  compare pages.
+- This review read the Cursor CLI install script and pages. It did not
+  run the program that the script installs.
 - opencode 1 has no release after 1.19.6. The findings 33 to 55 have no
   line about opencode 1.
 - Codex CLI 0.169.1 has no release notes. Its compare page was not read.
