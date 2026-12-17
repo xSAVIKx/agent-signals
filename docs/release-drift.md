@@ -480,8 +480,9 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
 - Source: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>
 - Facts at risk: 004, 033, 074, and the permission screens of Claude Code
   in `corpus/claude/`.
-- Measurement: the kit step `permission-bash` on 2.1.351. Compare the
-  screen with the corpus screen.
+- Measurement: the kit step `permission-claude` on 2.1.351 shows the
+  file write dialog. Compare it with the corpus screen. The kit has no
+  step for the shell command dialog, so that dialog needs a new step.
 
 ### 35. Claude Code dialogs wait for an unsent message (high)
 
@@ -546,8 +547,10 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
 - Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.32>
 - Facts at risk: 103 and the interrupt screens of agy in `corpus/agy/`.
   One Esc can now leave a focused item and not stop the turn.
-- Measurement: the kit step `interrupt-agy` on 1.5.32. Record the number
-  of Esc keys that stop the turn.
+- Measurement: the kit step `interrupt-agy` on 1.5.32 sends one Esc to a
+  turn with no `!` shell mode and no focused item. It shows whether one
+  Esc still stops that turn. The `!` shell mode and a focused item need a
+  new step that records the screen after each Esc.
 
 ### 41. opencode 2 has new TUI designs by default (high)
 
@@ -611,7 +614,9 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
   <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.32>
 - Facts at risk: 099. The screen after a 429 can now show other text
   after fewer retries.
-- Measurement: the 429 scenario of fact 099 on 1.5.32.
+- Measurement: the 429 scenario of fact 099 sends `rate_limit_exceeded`,
+  so it cannot test these two fixes. The fake model needs one answer for
+  each quoted quota case. Then run each answer on 1.5.32.
 
 ### 46. Claude Code hooks get the model (medium)
 
