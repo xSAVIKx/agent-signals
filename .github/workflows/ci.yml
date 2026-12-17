@@ -111,6 +111,17 @@ jobs:
           python3 --version
           git ls-files -z '*.py' |
             xargs -0 -r python3 -I -X pycache_prefix="$RUNNER_TEMP/pycache" -m py_compile
+      # The Go and Python tests compare the data copies with the sources.
+      # This step runs the sync scripts themselves. It fails when a script
+      # fails, or when its output differs from the committed copies. The
+      # porcelain status also shows new files that git does not track.
+      - name: Data sync test
+        run: |
+          sh tools/sync-go-data.sh
+          sh tools/sync-python-data.sh
+          git diff --exit-code
+          out="$(git status --porcelain)"
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
       - name: Scrub test
         run: sh tools/test-scrub.sh
       - name: Probe library test
