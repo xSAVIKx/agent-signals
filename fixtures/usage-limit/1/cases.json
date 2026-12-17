@@ -1,0 +1,142 @@
+{
+  "format": "usage-limit/1",
+  "made_by": "tools/make-limit-fixtures.py",
+  "measured": "2026-12-16",
+  "cases": [
+    {
+      "name": "claude-stop-failure",
+      "agent": "claude",
+      "file": "claude/hooks.jsonl",
+      "expect": {
+        "records": [
+          {"hook_event_name": "UserPromptSubmit", "prompt": "Fail with 429 please."},
+          {"hook_event_name": "StopFailure", "error": "rate_limit"}
+        ],
+        "absent": [{"hook_event_name": "Stop"}, {"hook_event_name": "Notification"}],
+        "same": ["session_id"]
+      },
+      "why": "A 429 turn fires StopFailure with error rate_limit, and no Stop and no Notification."
+    },
+    {
+      "name": "claude-screen",
+      "agent": "claude",
+      "file": "claude/screen.txt",
+      "expect": {
+        "state": "IDLE",
+        "lines": ["∷ API Error: Request rejected (429)", "❯\u00a0Resend your message to try again"]
+      },
+      "why": "After a 429, the pane shows an API error line and the idle input box."
+    },
+    {
+      "name": "codex-user-prompt-submit",
+      "agent": "codex",
+      "file": "codex/hooks.jsonl",
+      "expect": {
+        "records": [{"hook_event_name": "UserPromptSubmit", "prompt": "Fail with 429 please."}],
+        "absent": [{"hook_event_name": "Stop"}]
+      },
+      "why": "A 429 turn fires UserPromptSubmit and no Stop. The payload has transcript_path and turn_id; the check does not test them."
+    },
+    {
+      "name": "codex-rollout-limit",
+      "agent": "codex",
+      "file": "codex/rollout.jsonl",
+      "expect": {
+        "records": [
+          {"type": "event_msg", "payload.type": "task_started"},
+          {"type": "event_msg", "payload.type": "token_count", "payload.rate_limits.primary.used_percent": 100},
+          {"type": "event_msg", "payload.type": "task_complete", "payload.error.codex_error_info": "usage_limit_exceeded"}
+        ],
+        "same": ["payload.turn_id"]
+      },
+      "why": "The rollout holds a token_count with the primary limit at 100 percent, then a task_complete with usage_limit_exceeded. The check does not test resets_at."
+    },
+    {
+      "name": "codex-screen",
+      "agent": "codex",
+      "file": "codex/screen.txt",
+      "expect": {
+        "state": "IDLE",
+        "lines": ["■ You’ve hit your usage limit.", "› Ask Codex to do anything"]
+      },
+      "why": "After a 429, the pane shows the usage limit line and the idle input box."
+    },
+    {
+      "name": "codex-steer-same-turn",
+      "agent": "codex",
+      "file": "codex-steer/hooks.jsonl",
+      "expect": {
+        "records": [
+          {"hook_event_name": "UserPromptSubmit", "prompt": "Count from 1 to 1000."},
+          {"hook_event_name": "UserPromptSubmit", "prompt": "Fail with 429 please."}
+        ],
+        "absent": [{"hook_event_name": "Stop"}],
+        "same": ["turn_id", "transcript_path"]
+      },
+      "why": "A prompt during a held turn fires UserPromptSubmit with the turn_id of the held turn."
+    },
+    {
+      "name": "codex-steer-rollout-limit",
+      "agent": "codex",
+      "file": "codex-steer/rollout.jsonl",
+      "expect": {
+        "records": [
+          {"type": "event_msg", "payload.type": "task_started"},
+          {"type": "event_msg", "payload.type": "token_count", "payload.rate_limits.primary.used_percent": 100},
+          {"type": "event_msg", "payload.type": "task_complete", "payload.error.codex_error_info": "usage_limit_exceeded"}
+        ],
+        "same": ["payload.turn_id"]
+      },
+      "why": "The held turn ends with usage_limit_exceeded. The rollout has one turn."
+    },
+    {
+      "name": "codex-steer-screen",
+      "agent": "codex",
+      "file": "codex-steer/screen.txt",
+      "expect": {
+        "state": "IDLE",
+        "lines": ["■ You’ve hit your usage limit.", "› Ask Codex to do anything"]
+      },
+      "why": "After the held turn ends with a 429, the pane shows the usage limit line."
+    },
+    {
+      "name": "agy-screen",
+      "agent": "agy",
+      "file": "agy/screen.txt",
+      "expect": {
+        "state": "IDLE",
+        "lines": ["⚠ request failed (code 429):", "? for shortcuts"]
+      },
+      "why": "After a 429, the pane shows the raw body of the 429 on a request failed line."
+    },
+    {
+      "name": "agy-stream-result",
+      "agent": "agy",
+      "file": "agy/stream.jsonl",
+      "expect": {
+        "records": [
+          {"event": "init"},
+          {"event": "step_update", "step_update.step_type": "error_message", "step_update.state": "DONE"},
+          {"event": "result", "result.status": "ERROR", "result.response": "", "result.finished_reason": "error", "result.usage.total_tokens": 0}
+        ]
+      },
+      "why": "agy -p ends the turn with a result event: status ERROR, an empty response and zero tokens. The 429 text is in error; the check does not test it."
+    },
+    {
+      "name": "agy-stream-stderr",
+      "agent": "agy",
+      "file": "agy/stream-stderr.txt",
+      "expect": {
+        "lines": ["error: request failed (code 429):", "AGY_ERROR: {\"short_error\":\"request failed (code 429):"]
+      },
+      "why": "agy -p writes the error on stderr two times: as text and as an AGY_ERROR JSON line."
+    },
+    {
+      "name": "agy-stream-exit",
+      "agent": "agy",
+      "file": "agy/stream-exit.txt",
+      "expect": {"exact": "3"},
+      "why": "agy -p ends with exit code 3."
+    }
+  ]
+}

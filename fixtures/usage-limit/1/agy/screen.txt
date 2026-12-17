@@ -1,0 +1,40 @@
+
+
+      ▄▀▀▄        Antigravity CLI 1.5.25
+     ▀▀▀▀▀▀       Enterprise Gateway
+    ▀▀▀▀▀▀▀▀      fixture-model
+   ▄▀▀    ▀▀▄     /work/example
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Fail with 429 please.
+
+⚠ request failed (code 429): {"error": {"message": "Rate limit reached for requests. Please try again in 1h0m0s.",
+"type": "requests", "param": null, "code": "rate_limit_exceeded"}}
+Error ID: 00000000-0000-4000-8000-000000000001-1
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                            fixture-model
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
