@@ -13,8 +13,8 @@ dest="$root/go/data"
 rm -rf "$dest"
 mkdir -p "$dest"
 cd "$root"
-find corpus facts -type d -exec sh -c \
+find corpus facts -type d -exec sh -ec \
   'd=$1; shift; for p do mkdir -p "$d/$p"; done' sh "$dest" {} +
-find corpus facts -type f -exec sh -c \
+find corpus facts -type f -exec sh -ec \
   'd=$1; shift; for p do cp "$p" "$d/$p"; done' sh "$dest" {} +
 sh "$root/tools/sync-python-data.sh"
