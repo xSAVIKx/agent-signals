@@ -134,6 +134,8 @@ jobs:
         run: sh tools/test-release-corpus.sh
       - name: Handoff note fixtures test
         run: sh tools/test-handoff-fixtures.sh
+      - name: Usage-limit fixtures script test
+        run: python3 -I tools/test-make-limit-fixtures.py
       - name: Scenario library test
         run: sh tools/test-scenario-lib.sh
       # The tests of the Windows terminal driver that run on Linux: the
