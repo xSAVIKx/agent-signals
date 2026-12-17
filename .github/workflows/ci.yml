@@ -102,6 +102,15 @@ jobs:
       - name: ShellCheck
         run: |
           git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=warning
+      # Some Python scripts never run in CI, for example
+      # tools/make-limit-fixtures.py. This step compiles each tracked
+      # Python file, so a syntax error fails CI. The byte code goes to
+      # RUNNER_TEMP, not to __pycache__ in the checkout.
+      - name: Python compile
+        run: |
+          python3 --version
+          git ls-files -z '*.py' |
+            xargs -0 -r python3 -I -X pycache_prefix="$RUNNER_TEMP/pycache" -m py_compile
       - name: Scrub test
         run: sh tools/test-scrub.sh
       - name: Probe library test
