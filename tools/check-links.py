@@ -81,7 +81,9 @@ def mask(text):
                 fence = None
             out.append(" " * len(body) + end)
             continue
-        if m:
+        # A backtick fence cannot have a backtick in its info text. Such a
+        # line is inline code, so the code below masks it.
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = m.group(1)
             out.append(" " * len(body) + end)
             continue

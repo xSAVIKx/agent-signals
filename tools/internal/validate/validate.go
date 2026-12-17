@@ -44,6 +44,17 @@ var private = []struct {
 	{regexp.MustCompile(`/Users/[A-Za-z0-9_.-]+`), nil, "a home folder (/Users/<user>)"},
 	{regexp.MustCompile(`(?i)[A-Z]:\\Users\\`), nil, `a home folder (C:\Users\)`},
 	{regexp.MustCompile(`/tmp/claude-[0-9]+`), nil, "a session scratch path"},
+	// macOS gives each account a temp folder under /var/folders. The real
+	// path is /private/var/folders, and this pattern finds both forms.
+	{regexp.MustCompile(`/var/folders/`), nil, "a macOS temp folder (/var/folders/)"},
+	{regexp.MustCompile(`/private/tmp/`), nil, "a macOS temp path (/private/tmp/)"},
+	// The home folder of root. A relative path such as example/root/ is not
+	// a home folder, so the text before the slash must not be part of a path.
+	// The name ends at a slash, at the end of a line, or at a character that
+	// cannot be in a name, so /root and "/root" match and /rootfs does not.
+	// The character before the slash is not a newline, so that the match
+	// starts on the line of /root and the line number is right.
+	{regexp.MustCompile(`(?m)(?:^|[^A-Za-z0-9_.~/\n-])/root(?:/|$|[^A-Za-z0-9_.-])`), nil, "a home folder (/root)"},
 	// A session address holds digits. A word such as session_persistence
 	// (a file name in the plugin marketplace of Claude Code) does not.
 	{regexp.MustCompile(`session_[A-Za-z0-9]{8,}`), regexp.MustCompile(`[0-9]`), "a session address"},

@@ -345,7 +345,9 @@ class Scrub:
         for name, to in ((socket.gethostname(), "host"), (pwd.getpwuid(os.getuid()).pw_name, "dev")):
             if name:
                 n = re.escape(name)
-                s = re.sub(r"(?<=/)" + n + r"(?=/|$|\")", to, s)
+                # The name ends at a character that cannot be in a name:
+                # "/", a quote, a space, the end of a line.
+                s = re.sub(r"(?<=/)" + n + r"(?![\w.-])", to, s)
                 s = re.sub(r"(?<=@)" + n + r"\b|\b" + n + r"(?=@)", to, s)
         return UUID.sub(self.uuid, s)
 
@@ -494,8 +496,8 @@ def main(argv):
     cases = argv[2:] or ["claude", "codex", "codex-steer", "agy"]
     vers = {"claude": ["claude", "--version"], "codex": ["codex", "--version"], "agy": ["agy", "--version"]}
     for c in cases:
-        agent = c.split("-")[0]
-        if agent not in vers:
+        # Only the names of the cases: "claude-x" would run the codex case.
+        if c not in ("claude", "codex", "codex-steer", "agy"):
             raise SystemExit(f"unknown case: {c}")
     for c in cases:
         agent = c.split("-")[0]

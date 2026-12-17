@@ -193,6 +193,13 @@ func TestPrivateTextIsAProblem(t *testing.T) {
 		"/home/someone/code",
 		"/Users/someone/code",
 		`C:\Users\someone`,
+		"/var/folders/xx/yyyy/T/run",
+		"/private/var/folders/xx/yyyy/T/run",
+		"/private/tmp/run",
+		"/root/code",
+		"cd=/root/code",
+		"cwd /root",
+		`"/root"`,
 		"https://claude.ai/code/session_0123456789abcdef",
 		"host.example.ts.net",
 	} {
@@ -202,6 +209,14 @@ func TestPrivateTextIsAProblem(t *testing.T) {
 			wantOne(t, check(t, root), "corpus/claude/screens/ask.screen", "line 6 holds")
 		})
 	}
+}
+
+// The home folder of root at the start of a line is reported on its own
+// line, not on the line before it.
+func TestRootAtLineStartHasItsOwnLine(t *testing.T) {
+	root := corpus(t)
+	write(t, root, "corpus/claude/screens/ask.screen", goodScreen+"\n/root/code\n")
+	wantOne(t, check(t, root), "corpus/claude/screens/ask.screen", "line 7 holds")
 }
 
 // A word after session_ with no digit is not a session address: a file of
@@ -222,10 +237,22 @@ func TestASessionAddressAfterASessionWordIsAProblem(t *testing.T) {
 }
 
 func TestTheScrubbedPathIsAllowed(t *testing.T) {
-	root := corpus(t)
-	write(t, root, "corpus/claude/screens/ask.screen", goodScreen+" /work/example\n")
-	if p := check(t, root); len(p) != 0 {
-		t.Fatalf("want no problem, got %v", p)
+	for _, text := range []string{
+		"/work/example",
+		"~",
+		"~/code",
+		"/tmp/run",
+		"/work/example/root/code",
+		"example/root/code",
+		"/rootfs/code",
+	} {
+		t.Run(text, func(t *testing.T) {
+			root := corpus(t)
+			write(t, root, "corpus/claude/screens/ask.screen", goodScreen+" "+text+"\n")
+			if p := check(t, root); len(p) != 0 {
+				t.Fatalf("want no problem, got %v", p)
+			}
+		})
 	}
 }
 

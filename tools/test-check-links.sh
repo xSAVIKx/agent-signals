@@ -64,6 +64,8 @@ fi
 
 printf '\nSee [the file](untracked.md).\n\n[gone]: docs/gone.md\n' >>"$repo/docs/format.md"
 printf '\n[![img](bad.png)](../README.md)\n\n[two\nlines](gone2.md)\n' >>"$repo/docs/format.md"
+# A backtick in the info text: the line is inline code, not a fence.
+printf '\n```x``` text\n\n[after](gone3.md)\n' >>"$repo/docs/format.md"
 git -C "$repo" add docs/format.md
 
 if python3 -I "$script" --root "$repo" >"$tmp/bad.out" 2>&1; then
@@ -73,7 +75,8 @@ elif grep -q '^docs/format.md:5: broken link: untracked.md$' "$tmp/bad.out" &&
   grep -q '^docs/format.md:7: broken link: docs/gone.md$' "$tmp/bad.out" &&
   grep -q '^docs/format.md:9: broken link: bad.png$' "$tmp/bad.out" &&
   grep -q '^docs/format.md:12: broken link: gone2.md$' "$tmp/bad.out" &&
-  grep -q '^checked 12 relative links, 4 broken$' "$tmp/bad.out"; then
+  grep -q '^docs/format.md:16: broken link: gone3.md$' "$tmp/bad.out" &&
+  grep -q '^checked 13 relative links, 5 broken$' "$tmp/bad.out"; then
   ok "bad"
 else
   bad "bad: output"
