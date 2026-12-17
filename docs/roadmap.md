@@ -63,18 +63,20 @@ Each cell gives the work that exists, and where it was measured:
 - "probe": a probe script exists.
 - "CI": the probes workflow runs the probe on a runner with no agent
   installed.
-- "real": the probe ran against live sessions on a real machine.
+- "real": the probe ran against live sessions on a real machine, or the
+  kit ran with the operator's home and login (`home real`) on a real
+  machine.
 - "kit screens": `corpus/<agent>/coverage.yaml` lists screens of kit steps
   on this system.
 
 | Agent | Linux | macOS | Windows |
 |---|---|---|---|
-| Claude Code | probe, CI, real; scenarios `permission-dialog`, `dialog-states`, `plan-and-resume`, `first-run`; kit screens; facts 23-25, 29, 31-35, 74, 75, 77, 79, 84, 87, 96, 97 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 29, 66, 69, 80 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 70, 71 |
+| Claude Code | probe, CI, real; scenarios `permission-dialog`, `dialog-states`, `plan-and-resume`, `first-run`; kit screens; facts 23-25, 29, 31-35, 74, 75, 77, 79, 84, 85, 87, 96, 97 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 29, 66, 69, 80 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 70, 71 |
 | Codex CLI | probe, CI; scenarios `approval`, `two-sessions`, `screens`, `deny`, `interrupt`, `daemon-life`, `first-run`; kit screens; facts 19, 20, 26, 27, 29, 36-40, 76, 85, 88, 95, 98 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 29, 67, 83 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 53, 93 |
 | agy | probe, CI, real; scenarios `turn-signals`, `deny-and-tools`, `continue`; kit screens; facts 28, 41-45, 68, 73, 77, 82, 85, 89, 99-103 | probe, CI, real; kit screens; facts 68, 69, 92 | probe, CI, real; kit screens; facts 70-72 |
-| Cursor CLI | probe, CI, real; scenario `first-run`; first screen in the corpus; kit screens; no login on the Linux server; facts 29, 78, 91, 94 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 21, 22, 29, 69, 81 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 54, 72, 93 |
+| Cursor CLI | probe, CI, real; scenario `first-run`; first screen in the corpus; kit screens; the Linux server has no Cursor login, but the kit screens of a Linux laptop and fact 91 used the operator's login; facts 29, 78, 91, 94 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 21, 22, 29, 69, 81 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 54, 72, 93 |
 | opencode | probe, CI; scenario `first-run`; first screen in the corpus; fact 29 | probe, CI; scenario `first-run` (CI); fact 29 | probe, CI; install layout (CI); scenario `first-run-windows` (CI); facts 47, 48, 51, 52 |
-| Gemini CLI | kit steps with the fake model (fact 90); scenario `first-run` (CI); first screens in the corpus; kit screens; facts 30, 56 | scenario `first-run` (CI); fact 30 | install layout (CI); scenario `first-run-windows` (CI); facts 47, 48, 51, 52 |
+| Gemini CLI | kit steps with the fake model (fact 90); scenario `first-run` (CI); real; first screens in the corpus; kit screens; facts 30, 56 | scenario `first-run` (CI); fact 30 | install layout (CI); scenario `first-run-windows` (CI); facts 47, 48, 51, 52 |
 | Copilot CLI, Qwen Code | scenario `first-run` (CI); first screens in the corpus; facts 30, 56 | scenario `first-run` (CI); fact 30 | install layout (CI); scenario `first-run-windows` (CI); facts 47, 48, 51, 52 |
 | Aider | scenario `first-run` (CI); first screens in the corpus; fact 30 | scenario `first-run` (CI, through uv); fact 49 | scenario `first-run-windows` (CI) on x64; the uv install fails on arm64; fact 64 |
 | Amp, Goose, Crush, Kimi Code, Continue, Droid, Cline, Kilo Code, Auggie, OpenHands | scenario `first-run` (CI); first screens in the corpus; facts 46, 50 | scenario `first-run` (CI); facts 46, 50, 57 | install layout and scenario `first-run-windows` (CI) for the npm agents and Kimi Code; facts 47, 48, 51, 52 (Amp fails on arm64); Goose and OpenHands: scenario `first-run-windows` (CI) on x64, fail on arm64 (fact 64) |
@@ -102,7 +104,7 @@ Checked on 2026-10-31. These agents are not in the CI:
 ## Releases after the measured versions
 
 [`docs/release-drift.md`](release-drift.md) lists the agent releases after
-the versions that the facts measured (2026-11-21), and the facts that each
+the versions that the facts measured (2026-12-17), and the facts that each
 release can make stale. Nothing in it is measured.
 
 ## Fixture sets
