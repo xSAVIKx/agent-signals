@@ -111,6 +111,10 @@ jobs:
           python3 --version
           git ls-files -z '*.py' |
             xargs -0 -r python3 -I -X pycache_prefix="$RUNNER_TEMP/pycache" -m py_compile
+      - name: Markdown links
+        run: python3 -I tools/check-links.py
+      - name: Markdown link check test
+        run: sh tools/test-check-links.sh
       - name: Scrub test
         run: sh tools/test-scrub.sh
       - name: Probe library test
