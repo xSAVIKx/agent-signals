@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.31.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.30.0...corpus-v0.31.0) (2026-12-17)
+
+
+### Features
+
+* **corpus:** add kit screens of agy 1.5.30, Claude Code 2.1.346, Codex CLI 0.172.0 and 0.177.4, Cursor CLI 2026.12.10 and Gemini CLI 0.73.0 ([#251](https://github.com/xSAVIKx/agent-signals/issues/251)) ([da82150](https://github.com/xSAVIKx/agent-signals/commit/da82150a06c6c78065442c1cd1a1de04fdff800f))
+* **fixtures:** add the usage-limit/1 fixtures of Claude Code, Codex CLI and agy ([#253](https://github.com/xSAVIKx/agent-signals/issues/253)) ([f901fb9](https://github.com/xSAVIKx/agent-signals/commit/f901fb96727363a2a57cf3e93b0512242e9ee1ac))
+
 ## [0.30.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.29.0...corpus-v0.30.0) (2026-12-12)
 
 
