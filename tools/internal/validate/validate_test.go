@@ -198,6 +198,8 @@ func TestPrivateTextIsAProblem(t *testing.T) {
 		"/private/tmp/run",
 		"/root/code",
 		"cd=/root/code",
+		"cwd /root",
+		`"/root"`,
 		"https://claude.ai/code/session_0123456789abcdef",
 		"host.example.ts.net",
 	} {
@@ -234,6 +236,7 @@ func TestTheScrubbedPathIsAllowed(t *testing.T) {
 		"/tmp/run",
 		"/work/example/root/code",
 		"example/root/code",
+		"/rootfs/code",
 	} {
 		t.Run(text, func(t *testing.T) {
 			root := corpus(t)

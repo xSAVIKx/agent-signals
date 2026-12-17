@@ -50,7 +50,9 @@ var private = []struct {
 	{regexp.MustCompile(`/private/tmp/`), nil, "a macOS temp path (/private/tmp/)"},
 	// The home folder of root. A relative path such as example/root/ is not
 	// a home folder, so the text before the slash must not be part of a path.
-	{regexp.MustCompile(`(?:^|[^A-Za-z0-9_.~/-])/root/`), nil, "a home folder (/root/)"},
+	// The name ends at a slash, at the end of a line, or at a character that
+	// cannot be in a name, so /root and "/root" match and /rootfs does not.
+	{regexp.MustCompile(`(?m)(?:^|[^A-Za-z0-9_.~/-])/root(?:/|$|[^A-Za-z0-9_.-])`), nil, "a home folder (/root)"},
 	// A session address holds digits. A word such as session_persistence
 	// (a file name in the plugin marketplace of Claude Code) does not.
 	{regexp.MustCompile(`session_[A-Za-z0-9]{8,}`), regexp.MustCompile(`[0-9]`), "a session address"},
