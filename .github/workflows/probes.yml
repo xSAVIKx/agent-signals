@@ -117,7 +117,7 @@ jobs:
       # macOS images and ubuntu-slim have no tmux (fact 049). uv gives
       # pyte with "uv run --with": no pip install changes the system
       # Python.
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: Install tmux
@@ -180,7 +180,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: Install tmux and the shell
@@ -341,7 +341,7 @@ jobs:
       # The tools of the test sessions (kit session). uv installs its own
       # Python 3.12 for the CPU of the image, also on arm64. The Python
       # packages have the versions of scenarios.yml.
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: Install the session tools
