@@ -111,6 +111,10 @@ jobs:
           python3 --version
           git ls-files -z '*.py' |
             xargs -0 -r python3 -I -X pycache_prefix="$RUNNER_TEMP/pycache" -m py_compile
+      - name: Markdown links
+        run: python3 -I tools/check-links.py
+      - name: Markdown link check test
+        run: sh tools/test-check-links.sh
       # The Go and Python tests compare the data copies with the sources.
       # This step runs the sync scripts themselves. It fails when a script
       # fails, or when its output differs from the committed copies. The
