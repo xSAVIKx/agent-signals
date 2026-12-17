@@ -1,52 +1,58 @@
-# Release drift, 2026-11-21
+# Release drift, 2026-12-17
 
 > **Caution: nothing in this file is measured.** Each finding is a line from
 > a release note or a changelog. A line tells what a vendor says it changed.
 > It does not tell what a screen, a file or a process shows now. Measure a
 > finding before you change a fact, and write the result as a new fact.
 
-This file compares three versions for each agent, as of 2026-11-21: the
+This file compares three versions for each agent, as of 2026-12-17: the
 newest version that a fact in `facts/` names, the newest version that a
 file in `corpus/` names, and the newest version that the vendor released.
 Then it lists the changelog lines that can make a fact or a screen stale,
 in order of impact. The findings 1 to 22 come from the file of
-2026-11-18. The findings 23 to 32 are new on 2026-11-21. The file of
-2026-11-04 is in the git history.
+2026-11-18. The findings 23 to 32 come from the file of 2026-11-21. The
+findings 33 to 55 are new on 2026-12-17. The files of 2026-11-04 and
+2026-11-21 are in the git history.
 
 ## Versions
 
 "Newest in facts" is the highest version that a fact names for that agent.
 "Newest in corpus" is the highest `agent_version` or `version` in
-`corpus/<agent>/` on this branch, with the screens of the laptop runs of
-2026-11-21. "Newest released" is the npm `latest` tag, or the newest
-GitHub release that is not marked as a pre-release. A pre-release is in
-parentheses.
+`corpus/<agent>/` on this branch, with the kit screens of pull request
+#251. "Newest released" is the npm `latest` tag, or the newest GitHub
+release that is not marked as a pre-release. A pre-release is in
+parentheses. The versions were read on 2026-12-17.
 
 | Agent | Newest in facts | Newest in corpus | Newest released | Source of the release |
 |---|---|---|---|---|
-| Claude Code | 2.1.319 (facts 080, 084, 087) | 2.1.330 | 2.1.330 | npm `@anthropic-ai/claude-code` |
-| Codex CLI | 0.169.0 (facts 093, 095) | 0.171.0 | 0.171.0 | npm `@openai/codex`, GitHub `openai/codex` |
-| Antigravity CLI (agy) | 1.5.8 (facts 089, 092) | 1.5.14 | 1.5.14 | GitHub `google-antigravity/antigravity-cli` |
-| Cursor CLI | 2026.11.05-86047df (facts 078, 081, 091, 093, 094) | 2026.11.19-f005e9d | 2026.11.19-f005e9d | the URL in `https://cursor.com/install` |
-| Gemini CLI | 0.68.0 (fact 090) | 0.70.0 | 0.70.0 (0.71.0-preview.0) | npm `@google/gemini-cli` |
-| GitHub Copilot CLI | 1.0.105 (facts 030, 047, 050-052) | 1.0.105 | 1.0.114 | npm `@github/copilot` |
+| Claude Code | 2.1.345 (fact 097) | 2.1.346 | 2.1.351 (npm `stable` tag: 2.1.345) | npm `@anthropic-ai/claude-code` |
+| Codex CLI | 0.177.1 (fact 098) | 0.177.4 | 0.178.0 (0.180.0-alpha.2) | npm `@openai/codex`, GitHub `openai/codex` |
+| Antigravity CLI (agy) | 1.5.25 (facts 099-103) | 1.5.30 | 1.5.32 | GitHub `google-antigravity/antigravity-cli` |
+| Cursor CLI | 2026.11.11-b912975 (fact 093) | 2026.12.10-bbb5732 | 2026.12.15-99da7c2 | the URL in `https://cursor.com/install` |
+| Gemini CLI | 0.68.0 (fact 090) | 0.73.0 | 0.74.0 (0.75.0-preview.0) | npm `@google/gemini-cli` |
+| GitHub Copilot CLI | 1.0.105 (facts 030, 047, 050-052) | 1.0.105 | 1.0.128 (1.0.129-2) | npm `@github/copilot` |
 | opencode 1 | 1.19.5 (facts 029, 047, 051, 052, 063) | 1.19.5 | 1.19.6 | npm `opencode-ai` |
-| opencode 2 | 2.2.5 (facts 063, 086) | 2.2.5 | 2.3.2 | npm `@opencode/cli` |
+| opencode 2 | 2.2.5 (facts 063, 086) | 2.2.5 | 2.5.1 | npm `@opencode/cli` |
 
-For Claude Code, Codex CLI, agy, the Cursor CLI and Gemini CLI, the
-corpus has the newest release. The facts of these agents are older than
-the corpus. Copilot CLI is 9 releases behind, and its corpus screens come
-only from the first start. opencode 1 and opencode 2 are also behind.
+No agent has the newest release in the corpus. Claude Code is 5
+releases behind, Codex CLI is 1 release behind, agy is 2 releases
+behind, and Gemini CLI is 1 release behind. The install script of the
+Cursor CLI names a newer build than the corpus. The facts
+of Claude Code, Codex CLI and agy are now close to the corpus. The facts
+of the Cursor CLI and Gemini CLI are older than the corpus. Copilot CLI is
+23 releases behind, and its corpus screens come only from the first
+start. opencode 1 is 1 release behind. opencode 2 is 14 releases behind.
 
-The Gemini CLI screen of 0.70.0 comes from one kit step only. The other
-40 Gemini steps of the Linux run failed with API_KEY_INVALID. The cause
-is the API key of the account, not the kit. On the same run, 9 Cursor CLI
-steps failed with "You've hit your usage limit" (free plan). The cause is
-the plan of the account, not the kit.
+The Gemini CLI screen of 0.73.0 comes from one kit step only. The commit
+of pull request #251 says that the Gemini API key was not valid on Linux
+and that the Claude Code login had ended on both laptops. The failed
+steps are not in the corpus.
 
 For the Cursor CLI, the version is the download URL in the install script.
-The Cursor CLI has no public release notes on GitHub. Its changelog was
-not checked.
+The Cursor CLI has no public release notes on GitHub. On 2026-12-17, the
+Cursor changelog at <https://cursor.com/changelog> had no entry about the
+CLI after 2026-11-19. Finding 33 tells what the release sources say about
+Grok Build.
 
 ## How the quotes were checked
 
@@ -70,6 +76,24 @@ these sources:
 - Codex CLI: the GitHub release `rust-v0.171.0`.
 - agy: the GitHub releases `1.5.12`, `1.5.13` and `1.5.14`.
 - Gemini CLI: the GitHub releases `v0.69.0` and `v0.70.0`.
+
+For the findings 33 to 55, the quotes were downloaded on 2026-12-17 from
+these sources:
+
+- Claude Code: `CHANGELOG.md` on the `main` branch of
+  `anthropics/claude-code`. The sections 2.1.331 to 2.1.351 were read
+  with a web fetch tool. The tool gave excerpts of 125 characters or
+  fewer. A quote that ends in `[...]` can be longer in the source.
+- Codex CLI: the GitHub releases `rust-v0.172.0` to `rust-v0.178.0`.
+- agy: the GitHub releases `1.5.15` to `1.5.32`.
+- Cursor CLI: the install script `https://cursor.com/install`, and the
+  pages <https://cursor.com/changelog> and <https://cursor.com/cli>.
+- Gemini CLI: the GitHub releases `v0.71.0` to `v0.74.0`.
+- Copilot CLI: `changelog.md` on the `main` branch of
+  `github/copilot-cli`, the sections 1.0.115 to 1.0.128, with a web fetch
+  tool. The quotes are excerpts of 125 characters or fewer.
+- opencode 2: the GitHub releases `v2.4.0` to `v2.5.1` of
+  `anomalyco/opencode`.
 
 A keyword search selected the lines. The search words were about screens,
 dialogs, hooks, sessions, processes, files and terminal status. A line
@@ -428,12 +452,280 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
   the screen in more cases.
 - Measurement: none needed now.
 
+### 33. The Cursor CLI and Grok Build (high)
+
+- Version: 2026.12.15-99da7c2 (the install script).
+- Lines: the install script of 2026-12-17 writes no release note. It
+  looks for a file `grok-switch.json` in `CURSOR_CONFIG_DIR`, in
+  `$XDG_CONFIG_HOME/cursor` or in `~/.cursor`. When the file is there, it
+  runs `cursor-agent --version`, with the comment "A record left behind
+  is ended by the next cursor-agent start." The pages
+  <https://cursor.com/changelog> and <https://cursor.com/cli> show the
+  banner "Cursor is now Grok Build". No changelog entry says that the CLI
+  is now Grok Build.
+- Source: <https://cursor.com/install>, <https://cursor.com/changelog>
+- Facts at risk: 078, 081, 091, 093, 094, and the Cursor screens in
+  `corpus/cursor/`. The commit of pull request #251 says that on macOS
+  the command `cursor-agent` started Grok Build 2.0.21, and that its trust
+  dialog stopped each kit step. That is a note of a kit run, not a fact.
+- Measurement: install 2026.12.15-99da7c2 in a throwaway home, with and
+  without a `grok-switch.json` file. Record the program that `agent` and
+  `cursor-agent` start, its version and its first screen.
+
+### 34. Claude Code permission dialogs have new words (high)
+
+- Version: 2.1.337.
+- Line: "Improved the spacing and wording of permission prompts: shorter
+  for shell commands and plan mode, with the command set apart [...]"
+- Source: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>
+- Facts at risk: 004, 033, 074, and the permission screens of Claude Code
+  in `corpus/claude/`.
+- Measurement: the kit step `permission-bash` on 2.1.351. Compare the
+  screen with the corpus screen.
+
+### 35. Claude Code dialogs wait for an unsent message (high)
+
+- Version: 2.1.339.
+- Line: "Changed permission prompts and questions to wait while you have
+  an unsent message"
+- Source: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>
+- Facts at risk: 004, 074. A tool that types text and then waits for a
+  dialog can see no dialog.
+- Measurement: type text in the box during a busy turn that gives a
+  permission dialog. Capture the screen before and after Enter.
+
+### 36. Claude Code spinner words are a mod (high)
+
+- Version: 2.1.333.
+- Line: "Changed the spinner and turn-end words into a built-in mod you
+  can turn off in `/plugin`"
+- Source: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>
+- Facts at risk: the busy and idle rules of Claude Code. When a user turns
+  off the mod, the busy screen can have no spinner words.
+- Measurement: capture a busy screen with the mod on and with the mod off.
+
+### 37. Codex CLI approvals go to the user by default (high)
+
+- Version: 0.176.0.
+- Line: "Approval requests now go directly to you by default. Automatic
+  review remains available through `approvals_reviewer`. (#66480)"
+- Source: <https://github.com/openai/codex/releases/tag/rust-v0.176.0>
+- Facts at risk: 036, 088. Version 0.175.0 had "#65236 Default eligible
+  OpenAI sessions to automatic approval review". On 0.175.0, an eligible
+  account can get no approval dialog.
+- Measurement: the Codex permission steps of the kit on 0.175.0 and
+  0.178.0.
+
+### 38. Codex CLI reports startup dialogs as terminal status (high)
+
+- Version: 0.174.0.
+- Line: "#64384 Report pending startup dialogs through terminal program
+  status"
+- Source: <https://github.com/openai/codex/releases/tag/rust-v0.174.0>
+- Facts at risk: none by name. The trust dialog and the update dialog
+  (fact 083) can now give a wait signal that does not come from the
+  screen text.
+- Measurement: keep the raw pane bytes of the Codex first start. Search
+  them for OSC 9;4 and OSC 7501.
+
+### 39. Codex CLI shows a persistent turn status (high)
+
+- Version: 0.178.0.
+- Line: "#67313 Show persistent turn status and let Tab steer in the TUI"
+- Source: <https://github.com/openai/codex/releases/tag/rust-v0.178.0>
+- Facts at risk: 020, 076. The busy screen can have a new status row, and
+  Tab can send a steer message.
+- Measurement: the kit set d on 0.178.0. Compare the busy screens with
+  the 0.177.4 screens.
+
+### 40. agy Esc leaves other modes before an interrupt (high)
+
+- Version: 1.5.32.
+- Line: "Changed `Esc` handling so pressing `Esc` exits `!` shell mode or
+  focused active items before interrupting a running turn."
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.32>
+- Facts at risk: 103 and the interrupt screens of agy in `corpus/agy/`.
+  One Esc can now leave a focused item and not stop the turn.
+- Measurement: the kit step `interrupt-agy` on 1.5.32. Record the number
+  of Esc keys that stop the turn.
+
+### 41. opencode 2 has new TUI designs by default (high)
+
+- Version: 2.4.0.
+- Line: "The new TUI designs are on by default, and the theme named
+  `opencode` is the new theme. The previous default is available as
+  `opencode-classic`, [...]"
+- Source: <https://github.com/anomalyco/opencode/releases/tag/v2.4.0>
+- Facts at risk: 086, and the opencode 2 screens in `corpus/opencode2/`.
+- Measurement: the kit set b on 2.5.1. Compare the screens with the 2.2.5
+  screens.
+
+### 42. agy sends OSC 9;4 when a session needs attention (medium)
+
+- Version: 1.5.28.
+- Line: "Added OSC 9;4 terminal progress bar indicators in supported
+  terminals when a session needs attention (override with
+  `AGY_CLI_OSC94=on|off`)."
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.28>
+- Facts at risk: none by name. It is a wait signal that does not come
+  from the screen text.
+- Measurement: keep the raw pane bytes of the agy permission steps.
+  Search them for OSC 9;4.
+
+### 43. agy hook `ask` gives a one-time dialog (medium)
+
+- Version: 1.5.27.
+- Line: "Fixed `PreToolUse` hooks in `hooks.json` returning `ask`,
+  `force_ask`, `deny_unless_prior_grant`, or `deny` being silently allowed
+  on tools without static permission resources; those calls now prompt for
+  a one-time approval in interactive sessions and are denied in headless
+  (`-p`) or autonomous runs."
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.27>
+- Facts at risk: 100, 101. Both measured 1.5.25.
+- Measurement: the agy hook contract tests on 1.5.32, with a hook that
+  returns `ask`.
+
+### 44. agy hook output with no decision allows the tool (medium)
+
+- Version: 1.5.30.
+- Line: "Fixed `PreToolUse` hooks in `hooks.json` that exit `0` with JSON
+  omitting `decision` (such as `{}` or a payload setting only `overwrite`
+  or `reason`) denying the tool call instead of defaulting to `"allow"`
+  with normal permission checks, [...]"
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.30>
+- Facts at risk: 101, 103. A recorder hook that prints `{}` no longer
+  denies the tool.
+- Measurement: the agy hook contract tests on 1.5.32, with a hook that
+  prints `{}`.
+
+### 45. agy stops at once on a hard quota error (medium)
+
+- Versions: 1.5.28 and 1.5.32.
+- Lines: "Fixed non-retryable quota-exceeded responses
+  (`NON_RETRYABLE_QUOTA_EXCEEDED`) being repeatedly retried as transient
+  rate limits instead of failing immediately." (1.5.28) and "Fixed quota
+  error classification to treat `third-party quota reached` responses as
+  hard quota exhaustion instead of transient rate limits even when
+  structured error metadata is absent." (1.5.32)
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.28>
+- Facts at risk: 099. The screen after a 429 can now show other text
+  after fewer retries.
+- Measurement: the 429 scenario of fact 099 on 1.5.32.
+
+### 46. Claude Code hooks get the model (medium)
+
+- Version: 2.1.345.
+- Line: "Added `model` and `context_window.context_window_size` to what
+  tool, permission and Stop hooks receive"
+- Source: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>
+- Facts at risk: 024, 031. The hook payloads have new keys.
+- Measurement: a Stop hook and a PreToolUse hook that write their input.
+  Record the keys.
+
+### 47. Claude Code Stop hooks get the reply of the current turn (medium)
+
+- Version: 2.1.339.
+- Line: "Fixed Stop hooks receiving an earlier turn's reply in
+  `last_assistant_message`"
+- Source: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>
+- Facts at risk: 024, 031, if they name `last_assistant_message`.
+- Measurement: two turns with a Stop hook. Compare the value with the
+  reply of each turn.
+
+### 48. Codex CLI Ctrl+C quits the trust dialog (medium)
+
+- Version: 0.174.0.
+- Line: "#64629 Make Ctrl+C quit the startup folder trust prompt"
+- Source: <https://github.com/openai/codex/releases/tag/rust-v0.174.0>
+- Facts at risk: 020, 029, and the Codex trust screens in
+  `corpus/codex/`. A tool that sends Ctrl+C on the trust dialog now ends
+  the process.
+- Measurement: send Ctrl+C on the trust dialog of 0.178.0. Record the exit
+  code and the screen.
+
+### 49. opencode 2 keeps the permission request on the screen (medium)
+
+- Version: 2.4.5.
+- Line: "Long permission lists scroll, and a new permission request no
+  longer replaces the one on screen."
+- Source: <https://github.com/anomalyco/opencode/releases/tag/v2.4.5>
+- Facts at risk: 086.
+- Measurement: two tool calls that give two permission requests. Capture
+  the screen after each request.
+
+### 50. Copilot CLI hides the Ctrl+C hint for background shells (medium)
+
+- Version: 1.0.123.
+- Line: "Hide the misleading Ctrl+C interrupt hint when Copilot is only
+  waiting for background shells."
+- Source: <https://github.com/github/copilot-cli/blob/main/changelog.md>
+- Facts at risk: none by name. A busy reader that looks for the Ctrl+C
+  hint finds no hint while a background shell runs.
+- Measurement: none until the kit has a Copilot busy step.
+
+### 51. Copilot CLI and the Program Resume Protocol (low)
+
+- Version: 1.0.119.
+- Line: "Automatically resume saved local Copilot CLI sessions when a
+  terminal that supports the Program Resume Protocol (OSC 7577) [...]"
+- Source: <https://github.com/github/copilot-cli/blob/main/changelog.md>
+- Facts at risk: 050. A new escape sequence can be in the raw pane bytes.
+- Measurement: keep the raw pane bytes of the Copilot first start. Search
+  them for OSC 7577.
+
+### 52. Copilot CLI permission dialogs in short terminals (low)
+
+- Version: 1.0.122.
+- Line: "On short terminals, permission prompts show how many lines are
+  hidden and require scrolling to the end before approving."
+- Source: <https://github.com/github/copilot-cli/blob/main/changelog.md>
+- Facts at risk: none. The corpus has no Copilot permission screen. A tool
+  that sends a key to approve can need to scroll first.
+- Measurement: none until the kit has a Copilot permission step.
+
+### 53. Gemini CLI checks more shell wrappers (low)
+
+- Version: 0.73.0.
+- Line: "fix(core): inspect shell wrapper variants for command
+  substitution and policy checks"
+- Source: <https://github.com/google-gemini/gemini-cli/releases/tag/v0.73.0>
+- Facts at risk: 090. A shell command in a wrapper can now give a dialog.
+- Measurement: the kit set e on 0.74.0, with a command in `bash -c`.
+
+### 54. Gemini CLI resumes the last active session (low)
+
+- Version: 0.72.0.
+- Line: "fix(cli): resume most recently active session instead of most
+  recently started"
+- Source: <https://github.com/google-gemini/gemini-cli/releases/tag/v0.72.0>
+- Facts at risk: none known. A tool that resumes the latest session can
+  get another session.
+- Measurement: none needed now.
+
+### 55. agy writes canceled steps to the transcript (low)
+
+- Version: 1.5.22.
+- Line: "Fixed canceled and interrupted steps being omitted from
+  `transcript.jsonl` and `transcript_full.jsonl` conversation logs."
+- Source: <https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22>
+- Facts at risk: none known. Fact 101 names `transcript_full.jsonl` and
+  measured 1.5.25, after this change.
+- Measurement: none needed now.
+
 ## Not covered
 
-- The Cursor CLI changelog was not read. The table gives only the version.
-- The findings 1 to 22 were not checked again on 2026-11-21.
-- Copilot CLI and opencode were not read again on 2026-11-21. Only their
-  versions were checked.
+- The findings 1 to 32 were not checked again on 2026-12-17.
+- The Claude Code sections 2.1.338 and 2.1.339 were read only in part,
+  because the web fetch tool cut the text. The npm `stable` tag of Claude
+  Code is 2.1.345. The table gives the `latest` tag.
+- The Copilot CLI quotes come from `changelog.md`, not from the GitHub
+  releases. The section 1.0.115 was read only in part.
+- The Codex CLI releases 0.176.1, 0.177.1, 0.177.3 and 0.177.4 had no
+  line that the keyword search found. Their compare pages were not read.
+- The Cursor CLI install script and pages were read, but the program that
+  the script installs was not run.
+- opencode 1 has no release after 1.19.6. The findings 33 to 55 have no
+  line about opencode 1.
 - Codex CLI 0.169.1 has no release notes. Its compare page was not read.
 - The agents in groups b, c and d of the first-run job were not checked.
   The newest release of each one was not read.
