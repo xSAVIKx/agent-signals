@@ -193,6 +193,11 @@ func TestPrivateTextIsAProblem(t *testing.T) {
 		"/home/someone/code",
 		"/Users/someone/code",
 		`C:\Users\someone`,
+		"/var/folders/xx/yyyy/T/run",
+		"/private/var/folders/xx/yyyy/T/run",
+		"/private/tmp/run",
+		"/root/code",
+		"cd=/root/code",
 		"https://claude.ai/code/session_0123456789abcdef",
 		"host.example.ts.net",
 	} {
@@ -222,10 +227,21 @@ func TestASessionAddressAfterASessionWordIsAProblem(t *testing.T) {
 }
 
 func TestTheScrubbedPathIsAllowed(t *testing.T) {
-	root := corpus(t)
-	write(t, root, "corpus/claude/screens/ask.screen", goodScreen+" /work/example\n")
-	if p := check(t, root); len(p) != 0 {
-		t.Fatalf("want no problem, got %v", p)
+	for _, text := range []string{
+		"/work/example",
+		"~",
+		"~/code",
+		"/tmp/run",
+		"/work/example/root/code",
+		"example/root/code",
+	} {
+		t.Run(text, func(t *testing.T) {
+			root := corpus(t)
+			write(t, root, "corpus/claude/screens/ask.screen", goodScreen+" "+text+"\n")
+			if p := check(t, root); len(p) != 0 {
+				t.Fatalf("want no problem, got %v", p)
+			}
+		})
 	}
 }
 
