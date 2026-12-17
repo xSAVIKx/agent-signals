@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import signal
 import tempfile
 import types
@@ -67,7 +68,9 @@ class ScrubTest(TempCase):
     def test_claude_project_folder(self):
         for base in (self.link, self.real):
             with self.subTest(base=str(base)):
-                form = str(base / "work").replace("/", "-")
+                # Claude Code replaces each character that is not a letter
+                # or a digit with "-". A temp folder name can hold "_".
+                form = re.sub(r"[^A-Za-z0-9]", "-", str(base / "work"))
                 s = f"~/.claude/projects/{form}/x.jsonl"
                 self.assertEqual(self.sc.text(s), "~/.claude/projects/-work-example/x.jsonl")
 
