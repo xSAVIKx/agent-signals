@@ -1,7 +1,9 @@
 #!/bin/sh
 # Test tools/check-links.py in a temporary git repository:
-#   good  each relative link resolves, and the skipped links are ignored
-#   bad   two broken links, one inline and one reference definition
+#   good  each relative link resolves, and the skipped links are ignored.
+#         It has a fence in a list item and an escaped target on two lines.
+#   bad   four broken links: one inline, one reference definition, one
+#         image in the text of a link, and one link with text on two lines
 # Run: sh tools/test-check-links.sh
 set -eu
 dir=$(cd "$(dirname "$0")" && pwd)
@@ -30,10 +32,20 @@ Skip [the web](https://example.com/x), [mail](mailto:a@example.com),
 [fenced](missing.md)
 ```
 
+- An item:
+
+    ```
+    [fenced in a list item](missing.md)
+    ```
+
+See [the escaped
+name](docs/p\(1\).md).
+
 [ref]: <docs/format.md>
 EOF
 printf '# Format\n\nBack to the [readme](../README.md).\n' >"$repo/docs/format.md"
 printf 'text\n' >"$repo/docs/a b.txt"
+printf 'text\n' >"$repo/docs/p(1).md"
 printf 'text\n' >"$repo/sub/file.txt"
 # Not read: the data copies and the changelog.
 printf '[broken](missing.md)\n' >"$repo/go/data/copy.md"
@@ -43,7 +55,7 @@ printf 'text\n' >"$repo/untracked.md"
 git -C "$repo" add README.md docs sub go CHANGELOG.md
 
 if python3 -I "$script" --root "$repo" >"$tmp/good.out" 2>&1 &&
-  grep -q '^checked 6 relative links, 0 broken$' "$tmp/good.out"; then
+  grep -q '^checked 7 relative links, 0 broken$' "$tmp/good.out"; then
   ok "good"
 else
   bad "good"
@@ -51,6 +63,7 @@ else
 fi
 
 printf '\nSee [the file](untracked.md).\n\n[gone]: docs/gone.md\n' >>"$repo/docs/format.md"
+printf '\n[![img](bad.png)](../README.md)\n\n[two\nlines](gone2.md)\n' >>"$repo/docs/format.md"
 git -C "$repo" add docs/format.md
 
 if python3 -I "$script" --root "$repo" >"$tmp/bad.out" 2>&1; then
@@ -58,7 +71,9 @@ if python3 -I "$script" --root "$repo" >"$tmp/bad.out" 2>&1; then
   sed 's/^/  /' "$tmp/bad.out"
 elif grep -q '^docs/format.md:5: broken link: untracked.md$' "$tmp/bad.out" &&
   grep -q '^docs/format.md:7: broken link: docs/gone.md$' "$tmp/bad.out" &&
-  grep -q '^checked 8 relative links, 2 broken$' "$tmp/bad.out"; then
+  grep -q '^docs/format.md:9: broken link: bad.png$' "$tmp/bad.out" &&
+  grep -q '^docs/format.md:12: broken link: gone2.md$' "$tmp/bad.out" &&
+  grep -q '^checked 12 relative links, 4 broken$' "$tmp/bad.out"; then
   ok "bad"
 else
   bad "bad: output"

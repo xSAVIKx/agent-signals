@@ -5,7 +5,11 @@ Each relative link in a tracked *.md file must point to a tracked file or
 to a folder that holds a tracked file. The script does not check the
 '#anchor' part of a link. It skips links with a scheme (http, https,
 mailto and others), links that are only an anchor, and the text in code
-blocks and in inline code.
+blocks and in inline code. It reads a link in the text of a link, for
+example [![alt](img.png)](page.md), and link text across lines.
+
+Limits: inline code that continues on the next line is not masked, and
+the script does not read HTML links.
 
 The script does not read the data copies (go/data/,
 python/src/agent_signals/data/) or CHANGELOG.md. release-please writes
@@ -25,13 +29,25 @@ from urllib.parse import unquote
 SKIP_PREFIXES = ("go/data/", "python/src/agent_signals/data/")
 SKIP_FILES = {"CHANGELOG.md"}
 
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# A fence line is optional white space, then ``` or ~~~. The script accepts
+# any indentation, so that a fence in a list item is found too.
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 INLINE_CODE = re.compile(r"(`+)(?:(?!\1).)+?\1")
-# [text](target) and ![alt](target). The text can hold one level of [].
-INLINE_LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)")
+# Link text: a character that is not a bracket, or one level of [].
+# A line break is permitted, but a blank line is not.
+_TEXT = r"(?:[^\[\]\n]|\n(?![ \t]*\n)|\[[^\[\]]*\])*"
+# A target character: a backslash escape, or not white space and not ().
+_CHAR = r"(?:\\.|[^\s()\\])"
+# [text](target) and ![alt](target). The target can hold one level of ().
+INLINE_LINK = re.compile(
+    r"!?\[(?P<text>" + _TEXT + r")\]\(\s*"
+    r"(?P<target><[^>\n]*>|" + _CHAR + r"*(?:\(" + _CHAR + r"*\)" + _CHAR + r"*)*)"
+)
 # [label]: target
-REF_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
+REF_DEF = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*(?P<target><[^>\n]*>|\S+)", re.M)
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+# A CommonMark backslash escape: a backslash before ASCII punctuation.
+ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
 
 def git_files(root):
@@ -43,24 +59,51 @@ def git_files(root):
     return [p for p in out.decode("utf-8").split("\0") if p]
 
 
-def links(text):
-    """Yield (line number, target) for each link outside code."""
+def mask(text):
+    """Return the text with code blocks and inline code replaced by spaces.
+
+    The result has the same length and the same line breaks as the text,
+    so an offset in the result is also an offset in the text.
+    """
+    out = []
     fence = None
-    for n, line in enumerate(text.splitlines(), 1):
-        m = FENCE.match(line)
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        end = line[len(body):]
+        m = FENCE.match(body)
         if fence:
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+            if (
+                m
+                and m.group(1)[0] == fence[0]
+                and len(m.group(1)) >= len(fence)
+                and not m.group(2).strip()
+            ):
                 fence = None
+            out.append(" " * len(body) + end)
             continue
         if m:
             fence = m.group(1)
+            out.append(" " * len(body) + end)
             continue
-        line = INLINE_CODE.sub("", line)
-        for m in INLINE_LINK.finditer(line):
-            yield n, m.group(1)
-        m = REF_DEF.match(line)
-        if m:
-            yield n, m.group(1)
+        out.append(INLINE_CODE.sub(lambda c: " " * len(c.group(0)), body) + end)
+    return "".join(out)
+
+
+def inline_links(text, base=0):
+    """Yield (offset, target) for each inline link, also for a nested link."""
+    for m in INLINE_LINK.finditer(text):
+        yield base + m.start("target"), m.group("target")
+        # The text of a link can hold an image: [![alt](img.png)](page.md).
+        yield from inline_links(m.group("text"), base + m.start("text"))
+
+
+def links(text):
+    """Yield (line number, target) for each link outside code."""
+    text = mask(text)
+    found = list(inline_links(text))
+    found += [(m.start("target"), m.group("target")) for m in REF_DEF.finditer(text)]
+    for offset, target in sorted(found):
+        yield text.count("\n", 0, offset) + 1, target
 
 
 def check(root):
@@ -84,6 +127,7 @@ def check(root):
                 target = target[1:-1]
             if not target or target.startswith("#") or SCHEME.match(target):
                 continue
+            target = ESCAPE.sub(r"\1", target)
             path = unquote(target.split("#", 1)[0].split("?", 1)[0])
             if not path:
                 continue
