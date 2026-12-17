@@ -72,7 +72,7 @@ Each cell gives the work that exists, and where it was measured:
 | Agent | Linux | macOS | Windows |
 |---|---|---|---|
 | Claude Code | probe, CI, real; scenarios `permission-dialog`, `dialog-states`, `plan-and-resume`, `first-run`; kit screens; facts 23-25, 29, 31-35, 74, 75, 77, 79, 84, 85, 87, 96, 97 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 29, 66, 69, 80 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 70, 71 |
-| Codex CLI | probe, CI; scenarios `approval`, `two-sessions`, `screens`, `deny`, `interrupt`, `daemon-life`, `first-run`; kit screens; facts 19, 20, 26, 27, 29, 36-40, 76, 85, 88, 95, 98 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 29, 67, 83 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 53, 93 |
+| Codex CLI | probe, CI, real; scenarios `approval`, `two-sessions`, `screens`, `deny`, `interrupt`, `daemon-life`, `first-run`; kit screens; facts 19, 20, 26, 27, 29, 36-40, 76, 85, 88, 95, 98 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 29, 67, 83 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 53, 93 |
 | agy | probe, CI, real; scenarios `turn-signals`, `deny-and-tools`, `continue`; kit screens; facts 28, 41-45, 68, 73, 77, 82, 85, 89, 99-103 | probe, CI, real; kit screens; facts 68, 69, 92 | probe, CI, real; kit screens; facts 70-72 |
 | Cursor CLI | probe, CI, real; scenario `first-run`; first screen in the corpus; kit screens; the Linux server has no Cursor login, but the kit screens of a Linux laptop and fact 91 used the operator's login; facts 29, 78, 91, 94 | probe, CI, real; scenario `first-run` (CI); kit screens; facts 21, 22, 29, 69, 81 | probe, CI, real; install layout (CI); scenario `first-run-windows` (CI); kit screens; facts 47, 48, 51, 52, 54, 72, 93 |
 | opencode | probe, CI; scenario `first-run`; first screen in the corpus; fact 29 | probe, CI; scenario `first-run` (CI); fact 29 | probe, CI; install layout (CI); scenario `first-run-windows` (CI); facts 47, 48, 51, 52 |
@@ -104,8 +104,8 @@ Checked on 2026-10-31. These agents are not in the CI:
 ## Releases after the measured versions
 
 [`docs/release-drift.md`](release-drift.md) lists the agent releases after
-the versions that the facts measured (2026-12-17), and the facts that each
-release can make stale. Nothing in it is measured.
+the versions that the facts measured, and the facts that each release can
+make stale. The list stops at the releases of 2026-12-17. Nothing in it is measured.
 
 ## Fixture sets
 
