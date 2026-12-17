@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.16.0...python-v0.17.0) (2026-12-17)
+
+
+### Features
+
+* **corpus:** add kit screens of agy 1.5.30, Claude Code 2.1.346, Codex CLI 0.172.0 and 0.177.4, Cursor CLI 2026.12.10 and Gemini CLI 0.73.0 ([#251](https://github.com/xSAVIKx/agent-signals/issues/251)) ([da82150](https://github.com/xSAVIKx/agent-signals/commit/da82150a06c6c78065442c1cd1a1de04fdff800f))
+
 ## [0.16.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.15.0...python-v0.16.0) (2026-12-12)
 
 
