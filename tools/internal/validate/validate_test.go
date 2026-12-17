@@ -211,6 +211,14 @@ func TestPrivateTextIsAProblem(t *testing.T) {
 	}
 }
 
+// The home folder of root at the start of a line is reported on its own
+// line, not on the line before it.
+func TestRootAtLineStartHasItsOwnLine(t *testing.T) {
+	root := corpus(t)
+	write(t, root, "corpus/claude/screens/ask.screen", goodScreen+"\n/root/code\n")
+	wantOne(t, check(t, root), "corpus/claude/screens/ask.screen", "line 7 holds")
+}
+
 // A word after session_ with no digit is not a session address: a file of
 // the plugin marketplace of Claude Code is test_review_session_persistence.py.
 func TestASessionWordIsAllowed(t *testing.T) {
