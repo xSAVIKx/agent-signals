@@ -92,7 +92,9 @@ No corpus screen pins this fact. These fixture files hold the data:
 - `fixtures/usage-limit/1/claude/screen.txt`
 
 The case `claude-stop-failure` of `fixtures/usage-limit/1/cases.json`
-checks items 1 and 3. The case `claude-screen` checks item 4.
+checks item 1, the `error` value of item 3, and that
+`session_id` is the same in item 2 and item 3. It does not check the
+other keys of item 3. The case `claude-screen` checks item 4.
 
 ## Not measured
 
