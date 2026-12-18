@@ -69,10 +69,13 @@
 #                            other results would be false then. The log
 #                            names the first such line.
 #   fail busy-at-end         permission only: no dialog in the time limit,
-#                            but the last screen matches KIT_BUSY_REGEX. The
-#                            agent still works, so the step does not know
-#                            if a dialog comes. The file keeps the last
-#                            screen.
+#                            but the last screen matches KIT_BUSY_REGEX,
+#                            and the screen changes in the next 5 s (a
+#                            spinner or a timer). The agent still works, so
+#                            the step does not know if a dialog comes. The
+#                            file keeps the last screen. A busy line on a
+#                            screen that does not change is a stale line:
+#                            the result is then ok no-dialog.
 #   fail clock-gap           one turn of the watch, or of the wait for its
 #                            end, took more than 60 s of wall time: the
 #                            machine slept in the step (a Mac with its lid
@@ -330,6 +333,23 @@ wait_busy() {
     [ "$(date +%s)" -lt "$_end" ] || return 1
     sleep 0.5
   done
+}
+
+# moves SECONDS FILE: true when the screen changes in SECONDS, or when a
+# read of the screen fails (then the old rule stays: busy). A working agent
+# moves its busy line: a spinner or a timer. On 2026-12-14, conpty on
+# windows-11-arm kept a stale "Running command..." line of agy 1.5.30 on a
+# screen that did not change: the agent was done, but the busy regex
+# matched (Scenarios run 49413524250).
+moves() {
+  screen "$2.0" || return 0
+  _end=$(($(date +%s) + $(clip "$1")))
+  while [ "$(date +%s)" -lt "$_end" ]; do
+    sleep 0.5
+    screen "$2" || return 0
+    cmp -s "$2.0" "$2" || return 0
+  done
+  return 1
 }
 
 # start_session [ARGS]: start the session with the agent command and ARGS.
@@ -770,10 +790,12 @@ case $KIT_KIND in
     else
       save last "$tmp/s"
       why=no-dialog
-      if has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
+      if has "${KIT_BUSY_REGEX:-}" "$tmp/s" && moves 5 "$tmp/m"; then
         # The agent still works: a dialog can come later.
         why=busy-at-end
         say "no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
+      elif has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
+        say "no dialog in $WAIT_S s. A busy line shows, but the screen did not change in 5 s: a stale line. Send: $KIT_ANSWER"
       else
         say "no dialog in $WAIT_S s. Send: $KIT_ANSWER"
       fi

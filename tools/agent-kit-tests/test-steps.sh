@@ -121,6 +121,16 @@ if [ -n "$ran" ]; then
   section "$f" '^################ screen: last$' '^################ ' >"$T/sec"
   expect_line "busy at end: the last screen shows the busy text" 'esc to interrupt' "$T/sec"
 
+  # test_stale_busy_line: no dialog, and the last screen shows the busy
+  # text, but the screen does not change. That is a stale line, as agy
+  # 1.5.30 left under conpty on windows-11-arm: the step is ok no-dialog.
+  stub_set STUB_DIALOG=stale
+  (WATCH=4 && export WATCH && kitx step "permission-claude@$ran") >"$T/step" 2>&1
+  expect_code "stale busy line: the step exits 0" 0 $?
+  expect_line "stale busy line: the step is ok no-dialog" "^step: permission-claude@$ran ok no-dialog$" "$T/step"
+  f=$run/$(last_file)
+  expect_line "stale busy line: the log names the stale line" 'the screen did not change in 5 s: a stale line' "$f"
+
   # test_clock_gap: the first turn of the watch takes 600 s more wall
   # time, as when the machine sleeps. The step fails with clock-gap and
   # gives the size.

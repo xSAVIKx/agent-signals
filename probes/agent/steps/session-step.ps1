@@ -41,9 +41,13 @@
 #        send-failed, session-start, no-watch, watch-exit-N, watch-timeout,
 #        no-guided
 #   fail busy-at-end       permission only: no dialog in the time limit,
-#                          but the last screen matches busy_regex. The
-#                          agent still works, so the step does not know if
-#                          a dialog comes. The file keeps the last screen.
+#                          but the last screen matches busy_regex, and the
+#                          screen changes in the next 5 s (a spinner or a
+#                          timer). The agent still works, so the step does
+#                          not know if a dialog comes. The file keeps the
+#                          last screen. A busy line on a screen that does
+#                          not change is a stale line: the result is then
+#                          ok no-dialog.
 #   fail agent-error       a screen of the step shows an error of the agent:
 #                          a key that is not valid, a login request, a
 #                          usage limit or an API error. The log names the
@@ -388,6 +392,23 @@ function Wait-Busy([string]$Re, [int]$Seconds) {
         Start-Sleep -Milliseconds 500
     }
 }
+# Test-Moves SECONDS: true when the screen changes in SECONDS. A working
+# agent moves its busy line: a spinner or a timer. On 2026-12-14, conpty on
+# windows-11-arm kept a stale "Running command..." line of agy 1.5.30 on a
+# screen that did not change: the agent was done, but the busy regex
+# matched (Scenarios run 49413524250). $sc keeps the first screen.
+function Test-Moves([int]$Seconds) {
+    $first = $sc
+    $end = (Get-Date).AddSeconds((Get-Clip $Seconds))
+    try {
+        while ((Get-Date) -lt $end) {
+            Start-Sleep -Milliseconds 500
+            Update-Screen
+            if ($sc -cne $first) { return $true }
+        }
+        return $false
+    } finally { $script:sc = $first }
+}
 # Test-NoRecords TEXT: true when the guided file shows no changed file
 # (section 1) and no record (section 3).
 function Test-NoRecords([string]$Text) {
@@ -489,10 +510,12 @@ try {
             } else {
                 $reason = 'no-dialog'
                 Add-Screen 'last' $sc
-                if (Test-Line $sc $busyRe) {
+                if ((Test-Line $sc $busyRe) -and (Test-Moves 5)) {
                     # The agent still works: a dialog can come later.
                     $reason = 'busy-at-end'
                     Add-Log 'no dialog in the time limit, and the agent is busy'
+                } elseif (Test-Line $sc $busyRe) {
+                    Add-Log 'no dialog in the time limit. A busy line shows, but the screen did not change in 5 s: a stale line'
                 } else {
                     Add-Log 'no dialog in the time limit'
                 }
