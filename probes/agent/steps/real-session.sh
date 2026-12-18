@@ -135,13 +135,15 @@ age() {
 skip=" $(below "$tmp/roots" yes | tr '\n' ' ') "
 
 uid=$(id -u)
-now=$(date +%s)
 pids "$pat" | while read -r p; do
   case $skip in *" $p "*) continue ;; esac
   [ "$(ps -o uid= -p "$p" 2>/dev/null | tr -d ' ')" = "$uid" ] || continue
   is_mux "$p" && continue
   shell_text "$p" && continue
+  # The clock time just after the age: on a slow machine, the loop takes
+  # seconds, and an older "now" makes a new process look older.
   a=$(age "$p")
+  now=$(date +%s)
   [ -n "$a" ] && [ $((now - a)) -ge "$since" ] || continue
   echo "$p"
 done >"$tmp/found"
