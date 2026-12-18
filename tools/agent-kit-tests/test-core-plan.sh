@@ -25,9 +25,11 @@ awk -F '\t' '
     if (!words($c["os"], "^(linux|macos|windows)$")) print $1 ": os " $c["os"]
     if ($c["agent"] !~ /^(-|claude|codex|agy|cursor-agent|opencode|gemini)$/) print $1 ": agent " $c["agent"]
     want = $c["kind"] ($c["agent"] == "-" ? "" : "-" $c["agent"])
-    # A permission step for one mode: write-AGENT-MODE or
-    # write-outside-AGENT-MODE.
-    mode = $c["kind"] == "permission" && $1 ~ ("^write-(outside-)?" $c["agent"] "-[a-z-]+$")
+    # A permission step for one mode: write-AGENT-MODE,
+    # write-outside-AGENT-MODE, shell-AGENT-MODE or unsent-AGENT-MODE. A
+    # variant of a step of another kind: KIND-AGENT-VARIANT.
+    mode = $c["kind"] == "permission" && $1 ~ ("^(write-(outside-)?|shell-|unsent-)" $c["agent"] "-[a-z-]+$")
+    if ($c["kind"] != "permission" && $c["agent"] != "-" && $1 ~ ("^" $c["kind"] "-" $c["agent"] "-[a-z-]+$")) mode = 1
     if ($1 != want && !mode) print $1 ": the name is not " want
   }
   END { if (n != 18) print "the header has " n " columns, want 18" }' "$steps" >"$T/shape"
