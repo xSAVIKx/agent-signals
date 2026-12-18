@@ -1,4 +1,5 @@
 # shellcheck shell=sh
+# shellcheck disable=SC2154 # _fail comes from lib.sh.
 # The command "kit trace" (probes/agent/trace.sh): the recorders, the step,
 # the build and the scrub, with the stub agent. Linux only.
 . "${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}/tools/agent-kit-tests/lib.sh"
@@ -412,6 +413,16 @@ j=$run/traces/02-permission-claude@tmux/trace.json
 want "real home, small limit: files_limit is true" "$j" 'd["meta"]["files_limit"] is True'
 want "real home, small limit: the file of the stub in WORK" "$j" '"WORK/stub-work.txt" in d["summary"]["files"]["work"]'
 want "real home, small limit: a file in ~/.claude" "$j" 'any(p.startswith("~/.claude/") for p in d["summary"]["files"]["home"])'
+# After a failure: the file summary and the file events, for the log.
+if [ "$_fail" != 0 ]; then
+  python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print("  files| %s" % json.dumps(d["summary"]["files"]))
+for e in d["events"]:
+    if e["kind"] in ("create", "write", "delete", "move", "limit", "overflow", "mark"):
+        print("  event| %s" % json.dumps(e))' "$j" 2>/dev/null | head -n 80
+fi
 
 # A throwaway home: the mode none. The step needs a login, so it skips
 # with exit 0.

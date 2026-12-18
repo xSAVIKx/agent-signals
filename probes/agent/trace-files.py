@@ -16,7 +16,11 @@ breadth first: at each level, the hidden folders (a name that starts
 with ".") come before the other folders, each in alphabetical order.
 The first walk stops at the walk limit, one eighth below the watch
 limit. The rest of the watches are kept for the folders that come later,
-for example a new work folder.
+for example a new work folder. A new folder that is not below a DIR (for
+example a new folder in /tmp as a --top DIR) can use only half of that
+rest. Other programs of the account can make many folders in /tmp: on a
+busy host, 58 new folders in 30 s. They then used all of the rest, and
+the new work folder of the session got no watch.
 
 In a --top DIR, the watcher records only the items of this account: an
 item that another account owns gets no line and no watch. An item that is
@@ -239,13 +243,17 @@ class PathSet(PathMap):
 
 
 class Watcher:
-    def __init__(self, libc, fd, out_fd, limit=WATCH_LIMIT, tops=(), uid=None, parent=None):
+    def __init__(self, libc, fd, out_fd, limit=WATCH_LIMIT, tops=(), uid=None, parent=None, dirs=()):
         self.libc = libc
         self.fd = fd
         self.out_fd = out_fd
         self.limit = limit
         # The first walk keeps one eighth of the watches for later folders.
         self.walk_limit = limit - max(1, limit // 8)
+        # A new folder that is not below a DIR keeps half of the rest for
+        # the new folders below a DIR.
+        self.other_limit = limit - (limit - self.walk_limit) // 2
+        self.dirs = tuple(dirs)
         self.tops = set(tops)
         self.uid = os.getuid() if uid is None else uid
         self.owner = {}
@@ -445,15 +453,20 @@ class Watcher:
             self.owner[path] = v
         return v
 
+    def below_dir(self, path):
+        """True when path is a DIR or is below a DIR."""
+        return any(path == d or path.startswith(d.rstrip("/") + "/") for d in self.dirs)
+
     def add_tree(self, root):
         """Add a watch to a new folder, read it, write "create" for each
         entry that is not seen, and do the same below it."""
+        limit = None if not self.dirs or self.below_dir(root) else self.other_limit
         stack = [root]
         while stack:
             p = stack.pop()
             if p != root and p in self.path2wd:
                 continue
-            if self.add_watch(p) is None:
+            if self.add_watch(p, limit) is None:
                 continue
             try:
                 with os.scandir(p) as it:
@@ -681,7 +694,8 @@ def main():
     if args.watch_limit < 2:
         ap.error("--watch-limit must be 2 or more")
     tops = {os.path.abspath(d) for d in args.top}
-    w = Watcher(libc, fd, out_fd, args.watch_limit, tops, args.uid, args.parent)
+    dirs = [os.path.abspath(d) for d in args.dirs]
+    w = Watcher(libc, fd, out_fd, args.watch_limit, tops, args.uid, args.parent, dirs)
     signal.signal(signal.SIGTERM, on_term)
     for d in sorted(tops):
         w.walk_first(d, False)
