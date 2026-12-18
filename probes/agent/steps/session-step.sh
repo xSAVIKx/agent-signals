@@ -269,13 +269,21 @@ in_box() {
 
 # wait_idle SECONDS FILE [TEXT]: answer the KIT_PRE pairs and wait for the
 # idle screen. With TEXT, the box line must not show TEXT (in_box). FILE
-# gets the last screen.
+# gets the last screen. After a turn that sent keys, the wait always looks
+# at the screen again, also after the time limit: on a loaded host, one
+# turn took 3.5 s, and the wait ended just after the Enter that made the
+# screen idle. pre_answer sends each pair 3 times at most, so the wait
+# still ends.
 wait_idle() {
   _end=$(($(date +%s) + $(clip "$1")))
   while :; do
     alive || { screen "$2"; return 2; }
     screen "$2" || return 3
-    if ! pre_answer "$2" && is_idle "$2"; then
+    if pre_answer "$2"; then
+      sleep 1
+      continue
+    fi
+    if is_idle "$2"; then
       [ -n "${3:-}" ] && in_box "$2" "$3" || return 0
     fi
     [ "$(date +%s)" -lt "$_end" ] || return 1
