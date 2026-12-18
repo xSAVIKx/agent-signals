@@ -446,7 +446,11 @@ jobs:
               aider=aider openhands=openhands gptme=gptme vibe=vibe
               goose=goose interpreter=interpreter
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # On windows-11-arm, group d installs openhands with a build from
+    # source. On 2026-12-14 that install took 30 min in windows-installs,
+    # and this job stopped at its 30 min limit in the install. The other
+    # jobs of this matrix took less than 15 min.
+    timeout-minutes: ${{ matrix.os == 'windows-11-arm' && matrix.group == 'd' && 50 || 30 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
