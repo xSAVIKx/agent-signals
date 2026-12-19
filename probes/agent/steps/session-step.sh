@@ -398,12 +398,13 @@ moves() {
 # grab_two FILE: grab_by with the time to the hard limit of moves, and one
 # more try when the first read fails and 1 s is left.
 grab_two() {
+  # With less than 1 s left, no read starts: the result is a failed read.
+  # Read-MovesOnce in session-step.ps1 does the same.
+  _gms=$((_mhard - $(kit_ms)))
+  [ "$_gms" -ge 1000 ] || return 1
   case ${AGENT_SIGNALS_SLOW_READ:-} in
     [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9])
-      # The test delay gets only the time to the hard limit. With no time
-      # left, no read starts: the result is a failed read.
-      _gms=$((_mhard - $(kit_ms)))
-      [ "$_gms" -ge 1000 ] || return 1
+      # The test delay gets only the time to the hard limit.
       [ "$AGENT_SIGNALS_SLOW_READ" -lt "$_gms" ] && _gms=$AGENT_SIGNALS_SLOW_READ
       sleep "$((_gms / 1000)).$(printf %03d $((_gms % 1000)))"
       [ $((_mhard - $(kit_ms))) -ge 1000 ] || return 1
