@@ -7,6 +7,12 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
+# A new commit on a pull request stops the runs of the older commits of that
+# pull request. A run on main is never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   pull-requests: read
 
