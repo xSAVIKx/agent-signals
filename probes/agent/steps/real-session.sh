@@ -144,14 +144,20 @@ pids "$pat" | while read -r p; do
   # before the age and after it must show the same second. On a slow
   # machine, an older clock makes a new process look older, and a later
   # clock makes an old process look newer. With no such pair in 5 tries,
-  # the clock before the age counts, so an old process does not count.
+  # the clock before the age counts, so an old process does not count,
+  # and a process that started just after the ask can be missed. A line
+  # on stderr then tells the operator.
   _t=0
   while :; do
     now=$(date +%s)
     a=$(age "$p")
     _t=$((_t + 1))
-    [ "$(date +%s)" = "$now" ] || [ "$_t" -ge 5 ] || continue
-    break
+    _after=$(date +%s)
+    [ "$_after" = "$now" ] && break
+    if [ "$_t" -ge 5 ]; then
+      echo "kit: the clock was not stable when the kit read the age of pid $p ($((_after - now)) s in the last try). A session that started just after the ask may not count. Run the step again." >&2
+      break
+    fi
   done
   [ -n "$a" ] && [ $((now - a)) -ge "$since" ] || continue
   echo "$p"

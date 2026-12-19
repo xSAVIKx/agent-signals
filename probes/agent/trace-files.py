@@ -17,8 +17,10 @@ with ".") come before the other folders, each in alphabetical order.
 The first walk stops at the walk limit, one eighth below the watch
 limit. The rest of the watches are kept for the folders that come later,
 for example a new work folder. A new folder that is not below a DIR (for
-example a new folder in /tmp as a --top DIR) can use only half of that
-rest. Other programs of the account can make many folders in /tmp: on a
+example a new folder in /tmp as a --top DIR) cannot use the last half of
+that fixed eighth: it can use watches up to the limit minus one
+sixteenth. When the first walk uses fewer watches, more are free for
+it. Other programs of the account can make many folders in /tmp: on a
 busy host, 58 new folders in 30 s. They then used all of the rest, and
 the new work folder of the session got no watch.
 
@@ -250,8 +252,10 @@ class Watcher:
         self.limit = limit
         # The first walk keeps one eighth of the watches for later folders.
         self.walk_limit = limit - max(1, limit // 8)
-        # A new folder that is not below a DIR keeps half of the rest for
-        # the new folders below a DIR.
+        # A new folder that is not below a DIR keeps half of the fixed
+        # tranche (limit - walk_limit) for the new folders below a DIR. It
+        # is not half of the watches left after the first walk: when the
+        # walk uses fewer watches, the other folders can use more.
         self.other_limit = limit - (limit - self.walk_limit) // 2
         self.dirs = tuple(dirs)
         self.tops = set(tops)
