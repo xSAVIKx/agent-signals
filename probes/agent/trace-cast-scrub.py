@@ -29,20 +29,54 @@ scrub the decoded text of each event, and encodes the result again:
 3. "sh FILE TEMP" runs. The scrub keeps the number of lines.
 4. Each line goes back to its event, each mark becomes its character
    again, and each event is written as one JSON line.
+5. The leak check. An agent can draw a path in parts, with control
+   sequences between the parts: for example "/v", a cursor move, and then
+   "ar/lib/x". The scrub sees each part alone and does not find the
+   path. A part can also stay on the screen from an earlier frame, so the
+   characters of the path are never in one place in the bytes. So the
+   program reads the scrubbed cast two times and looks for each root: the
+   home folder (SCRUB_HOME, else HOME) and each line of SCRUB_EXTRA.
+   a. The joined text of the "o" events, and then of the "i" events,
+      with the escape sequences and the zero-width characters removed.
+      The body of an OSC, DCS, SOS, PM or APC sequence (a title, a
+      link) stays. Each other control character, and the end of such a
+      sequence, becomes a line feed, so two lines do not join.
+   b. The screen. A small terminal model plays the "o" events and reads
+      each changed screen line after each event. It knows the cursor
+      moves, the erase sequences, the scroll region, and the insert and
+      delete sequences. It does not know the character sets or the modes.
+   A root counts only when no letter, digit, ".", "_" or "-" comes just
+   after it, and no path character comes just before it. A root of 4
+   characters or fewer is not checked. A Windows drive root (a drive
+   letter and a colon first) matches as in tools/scrub.sh: each letter
+   in either case, and each run of slashes and backslashes as one or
+   more of them. A root that is a replacement text
+   of the scrub (such as /work/example), or a part of one, is not
+   checked. A root below a replacement text (/work/example/NAME) is
+   checked. When the check finds a root, the program writes no output
+   file, names the kind of root and the line of the event (not the
+   path), and exits 1. The program also refuses a cast with an open
+   escape sequence (CSI or a charset choice) longer than 4096
+   characters: the model cannot read it. The
+   program does not try to scrub such a path: its parts can be in many
+   events and in many screen cells.
 
 The environment goes to the scrub as it is (SCRUB_EXTRA and the others).
 A line that is not an event of three items stays as it is. The program
 exits 1 when the scrub fails, when the scrub changes the number of lines,
-or when an output line is not valid JSON. The standard library only.
+when an output line is not valid JSON, or when the leak check finds a
+root. The standard library only.
 """
 
 import argparse
+import bisect
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 CUT_RE = re.compile("/\u2026/(?:[^\\s\x1b\"'\u2502]|\x1b\\[[0-9;]*m)*")
 SGR_RE = re.compile("\x1b\\[[0-9;]*m")
@@ -102,6 +136,535 @@ def cut_fix(events, names, ends):
         for lo, hi, new in reversed(ed):
             t = t[:lo] + new + t[hi:]
         ev[2] = t
+
+
+# A control sequence: CSI, OSC (to BEL or ST), DCS, SOS, PM and APC (to
+# ST), a character set choice (ESC ( B), another ESC with one character,
+# or one control character.
+SEQ_RE = re.compile(
+    "\x1b\\[[0-?]*[ -/]*[@-~]"
+    "|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?"
+    "|\x1b[PX^_][^\x1b]*(?:\x1b\\\\)?"
+    "|\x1b[()*+#%][\x20-\x7e]?"
+    "|\x1b[\x20-\x7e]?"
+    "|[\x00-\x1f\x7f]"
+)
+NAME_CH = re.compile(r"[A-Za-z0-9._-]")
+# A character that can be in a path: a root that comes just after one is
+# a part of a longer path, not the root.
+PATH_CH = re.compile(r"[A-Za-z0-9._~/\\-]")
+# The texts that the scrub puts in place of a path. A root that is one of
+# them, or a part of one, is not checked: the scrubbed cast holds these
+# texts on purpose (AGENT_SIGNALS_WORK=/work/example in CI). A root below
+# one of them (/work/example/NAME) is checked: NAME can be private.
+SCRUB_TEXTS = ("/work/example", "/var/folders/<dir>", "/tmp/tmp.XXXXXXXXXX", "<sandbox>")
+# Characters with no width: the terminal model and check (a) drop them.
+ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f]")
+# A run of characters that are not zero-width.
+NOT_ZERO_WIDTH = re.compile("[^\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f]+")
+# A file URL up to its path: file:// and a host name, maybe empty
+# (OSC 7 gives file://HOST/PATH).
+FILE_URL_END = re.compile(r"file://[A-Za-z0-9.-]*\Z", re.IGNORECASE)
+# The C0 control characters other than ESC. Check (a) puts a line feed in
+# place of each one, so that two lines do not join into a false root.
+C0_RE = re.compile("[\x00-\x1a\x1c-\x1f\x7f]")
+
+
+def leak_roots():
+    """The roots that must not be in a scrubbed cast: (kind, path)."""
+    found = [("the home folder", os.environ.get("SCRUB_HOME") or os.environ.get("HOME") or "")]
+    for line in os.environ.get("SCRUB_EXTRA", "").split("\n"):
+        found.append(("a root of SCRUB_EXTRA", line))
+    out = []
+    for kind, r in found:
+        r = r.rstrip("/\\") if WIN_ROOT.match(r) else r.rstrip("/")
+        if any(r in t for t in SCRUB_TEXTS):
+            continue
+        if len(r) > 4 and all(r != o[1] for o in out):
+            out.append((kind, r))
+    return out
+
+
+# A Windows drive root, such as C:\Users\name.
+WIN_ROOT = re.compile(r"[A-Za-z]:")
+_ROOT_RE = {}
+
+
+def root_re(r):
+    """The pattern of root R. A Windows drive root matches as in
+    tools/scrub.sh: each letter in either case, and each run of / and \\
+    as one or more of / and \\. Another root matches as it is."""
+    if r not in _ROOT_RE:
+        if WIN_ROOT.match(r):
+            pat = ""
+            for part in re.split(r"([/\\]+)", r):
+                if not part:
+                    continue
+                if part[0] in "/\\":
+                    pat += r"[/\\]+"
+                else:
+                    pat += "".join(
+                        "[%s%s]" % (c.upper(), c.lower()) if c.isalpha() else re.escape(c) for c in part
+                    )
+            _ROOT_RE[r] = re.compile(pat)
+        else:
+            _ROOT_RE[r] = re.compile(re.escape(r))
+    return _ROOT_RE[r]
+
+
+def find_roots(text, roots):
+    """Each (kind, index) of a root in TEXT. A root counts when no path
+    character comes just before it (a URL such as file:///ROOT or
+    file://HOST/ROOT counts) and no name character comes just after it."""
+    for kind, r in roots:
+        for mt in root_re(r).finditer(text):
+            i, j = mt.span()
+            left = (
+                i == 0
+                or not PATH_CH.match(text[i - 1])
+                or text[max(i - 3, 0):i] == "://"
+                or FILE_URL_END.search(text, max(i - 270, 0), i) is not None
+            )
+            if left and (j >= len(text) or not NAME_CH.match(text[j])):
+                yield kind, i
+
+
+def find_root(text, roots):
+    """The (kind, index) of the root that comes first in TEXT, or None."""
+    return min(find_roots(text, roots), key=lambda h: h[1], default=None)
+
+
+CSI_DONE = re.compile("\x1b\\[[0-?]*[ -/]*[@-~]")
+CSI_OPEN = re.compile("\x1b\\[[0-?]*[ -/]*\\Z")
+# The longest end of an event that the model keeps for the next event.
+PENDING_MAX = 4096
+
+
+def split_pending(text):
+    """Split TEXT into (TEXT1, PENDING). PENDING is an escape sequence at
+    the end of TEXT that is not complete: the recorder can end an event
+    in the middle of a sequence, and the next event has the rest."""
+    k = text.rfind("\x1b")
+    if k < 0:
+        return text, ""
+    tail = text[k:]
+    if len(tail) == 1:
+        return text[:k], tail
+    c = tail[1]
+    if c == "[":
+        open_ = not CSI_DONE.match(tail) and CSI_OPEN.match(tail)
+    elif c == "]":
+        open_ = "\x07" not in tail
+    elif c in "PX^_":
+        open_ = True
+    elif c in "()*+#%":
+        open_ = len(tail) == 2
+    else:
+        open_ = False
+    return (text[:k], tail) if open_ else (text, "")
+
+
+class Screen:
+    """A small terminal model. It keeps the text of each screen line, not
+    the colors. A cell holds one character. The second cell of a wide
+    character holds "". The column can be one past the last column: the
+    next character then goes to the next line (the deferred wrap). An
+    escape sequence that an event does not end waits for the next event.
+    The alternate screen (47, 1047, 1049) starts clear, and the main
+    screen comes back when it ends.
+
+    It is not a full terminal emulator. Its limits: no character sets, no
+    modes (origin, insert, auto wrap off), no scrollback, no tab stops
+    other than each 8 columns, and the width of a character from
+    unicodedata only (no emoji sequences). A path that wraps over two
+    screen lines is not joined."""
+
+    def __init__(self, cols, rows):
+        self.cols = min(max(1, cols), 1000)
+        self.rows = min(max(1, rows), 1000)
+        self.pending = ""
+        # in_string: the second character of an OSC, DCS, SOS, PM or APC
+        # sequence that is longer than PENDING_MAX and not ended. The
+        # model drops its body up to the terminator. str_esc: the last
+        # event of the body ended with the ESC of the terminator.
+        self.in_string = ""
+        self.str_esc = False
+        # overflow: an open CSI sequence or charset choice was longer
+        # than PENDING_MAX. The check then refuses the cast.
+        self.overflow = False
+        self.reset()
+
+    def resize(self, cols, rows):
+        """A new size. The text of the screen and of the kept main
+        screen stays (cut or padded), and so does an open sequence."""
+        cols = min(max(1, cols), 1000)
+        rows = min(max(1, rows), 1000)
+
+        def fit(grid):
+            g = [(r + [" "] * cols)[:cols] for r in grid[:rows]]
+            return g + [[" "] * cols for _ in range(rows - len(g))]
+
+        self.cols, self.rows = cols, rows
+        self.grid = fit(self.grid)
+        if self.main is not None:
+            self.main = (fit(self.main[0]), self.main[1], self.main[2])
+        self.top, self.bot = 0, rows - 1
+        self.clamp()
+        self.dirty = set(range(rows))
+
+    def reset(self):
+        """ESC c. An open sequence of the next event stays in pending."""
+        self.grid = [[" "] * self.cols for _ in range(self.rows)]
+        self.x = self.y = 0
+        self.top, self.bot = 0, self.rows - 1
+        self.saved = (0, 0)
+        self.main = None
+        self.dirty = set(range(self.rows))
+
+    def clamp(self):
+        self.x = min(max(self.x, 0), self.cols - 1)
+        self.y = min(max(self.y, 0), self.rows - 1)
+
+    def scroll(self, n, up):
+        for _ in range(min(n, self.rows)):
+            if up:
+                del self.grid[self.top]
+                self.grid.insert(self.bot, [" "] * self.cols)
+            else:
+                del self.grid[self.bot]
+                self.grid.insert(self.top, [" "] * self.cols)
+        self.dirty.update(range(self.top, self.bot + 1))
+
+    def lf(self):
+        if self.y == self.bot:
+            self.scroll(1, True)
+        elif self.y < self.rows - 1:
+            self.y += 1
+
+    def put(self, ch):
+        w = 1
+        if ch >= "\u0300":
+            if unicodedata.combining(ch) or ZERO_WIDTH.match(ch):
+                return
+            if unicodedata.east_asian_width(ch) in ("W", "F"):
+                w = 2
+        if self.x + w > self.cols:
+            self.x = 0
+            self.lf()
+        row = self.grid[self.y]
+        self.clear_partners(row, self.x, self.x + w)
+        row[self.x] = ch
+        if w == 2 and self.x + 1 < self.cols:
+            row[self.x + 1] = ""
+        self.dirty.add(self.y)
+        self.x += w
+
+    def clear_partners(self, row, a, b):
+        """Blank the other half of a wide character that a write to the
+        cells [a, b) splits."""
+        if 0 < a < self.cols and row[a] == "":
+            row[a - 1] = " "
+        if b < self.cols and row[b] == "":
+            row[b] = " "
+
+    def erase(self, y, a, b):
+        a, b = max(a, 0), min(b, self.cols)
+        if a < b:
+            self.grid[y][a:b] = [" "] * (b - a)
+        self.dirty.add(y)
+
+    def csi(self, params, final):
+        # A switch to or from the alternate screen. The model keeps the main
+        # screen and gives it back at the end of the alternate screen.
+        if params[:1] == "?" and final in "hl":
+            ms = params[1:].split(";")
+            if any(m in ("47", "1047", "1049") for m in ms):
+                if final == "h" and self.main is None:
+                    self.main = ([r[:] for r in self.grid], self.x, self.y)
+                    for y in range(self.rows):
+                        self.erase(y, 0, self.cols)
+                elif final == "l" and self.main is not None:
+                    grid, x, y = self.main
+                    self.main = None
+                    self.grid = grid
+                    if "1049" in ms:
+                        self.x, self.y = x, y
+                    self.clamp()
+                    self.dirty.update(range(self.rows))
+            return
+        if params[:1] in ("?", ">", "<", "="):
+            return
+        nums = []
+        for p in params.split(";"):
+            try:
+                nums.append(int(p.split(":")[0]) if p else 0)
+            except ValueError:
+                nums.append(0)
+
+        def arg(i, d=1):
+            v = nums[i] if i < len(nums) else 0
+            return min(v, 10000) if v else d
+
+        mode = nums[0] if nums else 0
+        if final in "Hf":
+            self.y, self.x = arg(0) - 1, arg(1) - 1
+        elif final == "A":
+            self.y -= arg(0)
+        elif final in "Be":
+            self.y += arg(0)
+        elif final in "Ca":
+            self.x += arg(0)
+        elif final == "D":
+            self.x = min(self.x, self.cols - 1) - arg(0)
+        elif final in "EF":
+            self.y += arg(0) if final == "E" else -arg(0)
+            self.x = 0
+        elif final in "G`":
+            self.x = arg(0) - 1
+        elif final == "d":
+            self.y = arg(0) - 1
+        elif final == "K":
+            a, b = {0: (self.x, self.cols), 1: (0, self.x + 1)}.get(mode, (0, self.cols))
+            self.erase(self.y, a, b)
+            return
+        elif final == "J":
+            if mode == 0:
+                self.erase(self.y, self.x, self.cols)
+                ys = range(self.y + 1, self.rows)
+            elif mode == 1:
+                self.erase(self.y, 0, self.x + 1)
+                ys = range(0, self.y)
+            elif mode == 2:
+                ys = range(self.rows)
+            else:
+                # 3: the scrollback only. The model has no scrollback.
+                return
+            for y in ys:
+                self.erase(y, 0, self.cols)
+            return
+        elif final == "X":
+            self.erase(self.y, self.x, self.x + arg(0))
+            return
+        elif final in "@P":
+            row = self.grid[self.y]
+            x = min(self.x, self.cols - 1)
+            n = min(arg(0), self.cols)
+            if final == "@":
+                row[x:x] = [" "] * n
+                del row[self.cols:]
+            else:
+                del row[x:x + n]
+                row.extend([" "] * (self.cols - len(row)))
+            self.dirty.add(self.y)
+            return
+        elif final in "LM":
+            if self.top <= self.y <= self.bot:
+                top = self.top
+                self.top = self.y
+                self.scroll(arg(0), final == "M")
+                self.top = top
+                self.x = 0
+        elif final in "ST":
+            self.scroll(arg(0), final == "S")
+            return
+        elif final == "r":
+            t, b = arg(0) - 1, arg(1, self.rows) - 1
+            if 0 <= t < b < self.rows:
+                self.top, self.bot = t, b
+            else:
+                self.top, self.bot = 0, self.rows - 1
+            self.x = self.y = 0
+        elif final == "s":
+            self.saved = (self.x, self.y)
+            return
+        elif final == "u":
+            self.x, self.y = self.saved
+        else:
+            return
+        self.clamp()
+
+    def control(self, seq):
+        c = seq[0]
+        if c != "\x1b":
+            if c == "\r":
+                self.x = 0
+            elif c in "\n\x0b\x0c":
+                self.lf()
+            elif c == "\b":
+                self.x = max(min(self.x, self.cols - 1) - 1, 0)
+            elif c == "\t":
+                self.x = min((self.x // 8 + 1) * 8, self.cols - 1)
+        elif seq.startswith("\x1b["):
+            self.csi(seq[2:-1], seq[-1])
+        elif seq == "\x1b7":
+            self.saved = (self.x, self.y)
+        elif seq == "\x1b8":
+            self.x, self.y = self.saved
+            self.clamp()
+        elif seq == "\x1bD":
+            self.lf()
+        elif seq == "\x1bE":
+            self.x = 0
+            self.lf()
+        elif seq == "\x1bM":
+            if self.y == self.top:
+                self.scroll(1, False)
+            else:
+                self.y = max(self.y - 1, 0)
+        elif seq == "\x1bc":
+            self.reset()
+
+    def write(self, run):
+        """Put RUN, a text with no control character. A run of narrow
+        characters goes in as slices."""
+        if not run:
+            return
+        if max(run) >= "\u0300":
+            for ch in run:
+                self.put(ch)
+            return
+        i = 0
+        while i < len(run):
+            if self.x >= self.cols:
+                self.x = 0
+                self.lf()
+            n = min(len(run) - i, self.cols - self.x)
+            row = self.grid[self.y]
+            self.clear_partners(row, self.x, self.x + n)
+            row[self.x:self.x + n] = list(run[i:i + n])
+            self.dirty.add(self.y)
+            self.x += n
+            i += n
+
+    def feed(self, text):
+        if self.in_string:
+            if self.str_esc:
+                text = "\x1b" + text
+            m = re.search("\x1b\\\\" + ("|\x07" if self.in_string == "]" else ""), text)
+            if not m:
+                self.str_esc = text.endswith("\x1b")
+                return
+            text = text[m.end():]
+            self.in_string = ""
+            self.str_esc = False
+        text, self.pending = split_pending(self.pending + text)
+        if len(self.pending) > PENDING_MAX:
+            if self.pending[1:2] in ("]", "P", "X", "^", "_"):
+                self.in_string = self.pending[1]
+                self.str_esc = False
+            else:
+                self.overflow = True
+            self.pending = ""
+        pos = 0
+        for m in SEQ_RE.finditer(text):
+            self.write(text[pos:m.start()])
+            pos = m.end()
+            self.control(m.group(0))
+        self.write(text[pos:])
+
+    def take_dirty(self):
+        ys = sorted(self.dirty)
+        self.dirty = set()
+        return ["".join(self.grid[y]) for y in ys]
+
+
+# The kind of a refusal for an open sequence that the model cannot hold.
+OVERFLOW = "overflow"
+
+
+def leak_check(header, rows, roots):
+    """ROWS: (line number, event). The kind of a root that the scrubbed
+    cast still holds and the line number of its event, or None."""
+    if not roots:
+        return None
+    # a. The text with the control sequences removed. The texts of the
+    # events of one kind are joined first, so a sequence that two events
+    # split is one sequence. The body of an OSC, DCS, SOS, PM or APC
+    # sequence (a title, a link) stays, with a line feed for its end.
+    for code in ("o", "i"):
+        evs = [(n, ev[2]) for n, ev in rows if ev[1] == code]
+        if not evs:
+            continue
+        raw = "".join(t for _, t in evs)
+        starts = []
+        total = 0
+        for _n, t in evs:
+            starts.append(total)
+            total += len(t)
+        parts = []
+        # marks: (offset in the joined text, offset in raw) of each part.
+        marks = []
+        plen = [0]
+
+        def add(text, at):
+            # AT: the offset in raw of the first character of TEXT. Each
+            # run with no zero-width character gets its own mark.
+            for z in NOT_ZERO_WIDTH.finditer(text):
+                marks.append((plen[0], at + z.start()))
+                parts.append(z.group(0))
+                plen[0] += len(z.group(0))
+
+        pos = 0
+        for m in SEQ_RE.finditer(raw):
+            add(raw[pos:m.start()], pos)
+            q = m.group(0)
+            if q[:2] in ("\x1b]", "\x1bP", "\x1bX", "\x1b^", "\x1b_"):
+                # The body of an OSC, DCS, SOS, PM or APC sequence stays.
+                end = 1 if q.endswith("\x07") and q[1] == "]" else 2 if q.endswith("\x1b\\") else 0
+                body = q[2:len(q) - end]
+                add(body, m.start() + 2)
+                if q[1] != "]" and len(body) > 1:
+                    # The first character of a DCS or APC body is often
+                    # a command letter (APC G of the kitty graphics). The
+                    # body is checked a second time with no first
+                    # character, so a root can start just after it. The
+                    # first copy finds a root at the start of the body.
+                    add("\n", m.start() + 2)
+                    add(body[1:], m.start() + 3)
+                if end:
+                    add("\n", m.end() - end)
+            elif C0_RE.match(q):
+                add("\n", m.start())
+            pos = m.end()
+        add(raw[pos:], pos)
+        # Each hit maps to its offset in raw. A body can be in the text
+        # two times (see add above), so the first hit in the text is not
+        # always the first hit in raw.
+        mp = [x[0] for x in marks]
+        best = None
+        for kind, i in find_roots("".join(parts), roots):
+            j = bisect.bisect_right(mp, i) - 1
+            at = marks[j][1] + i - marks[j][0]
+            if best is None or at < best[1]:
+                best = (kind, at)
+        if best:
+            k = bisect.bisect_right(starts, best[1]) - 1
+            return best[0], evs[max(k, 0)][0]
+    # b. The screen.
+    try:
+        scr = Screen(int(header.get("width") or 80), int(header.get("height") or 24))
+    except (TypeError, ValueError):
+        scr = Screen(80, 24)
+    for n, ev in rows:
+        if ev[1] == "r":
+            try:
+                c, r = (int(v) for v in ev[2].split("x"))
+                scr.resize(c, r)
+            except ValueError:
+                continue
+        elif ev[1] == "o":
+            scr.feed(ev[2])
+            if scr.overflow:
+                return OVERFLOW, n
+        else:
+            continue
+        # The changed lines, after an output event or a resize (a resize
+        # cuts the lines).
+        for line in scr.take_dirty():
+            hit = find_root(line, roots)
+            if hit:
+                return hit[0], n
+    return None
 
 
 def main():
@@ -180,6 +743,30 @@ def main():
         except ValueError:
             print("trace-cast-scrub: line %d is not JSON" % (i + 1), file=sys.stderr)
             return 1
+    try:
+        header = json.loads(lines[0]) if lines else {}
+    except ValueError:
+        header = {}
+    if not isinstance(header, dict):
+        header = {}
+    rows = [(i + 1, ev) for i, (ev, _n) in enumerate(plan) if ev is not None]
+    hit = leak_check(header, rows, leak_roots())
+    if hit and hit[0] == OVERFLOW:
+        print(
+            "trace-cast-scrub: an open escape sequence is longer than %d"
+            " characters, and the check cannot read it (line %d)."
+            " No output file." % (PENDING_MAX, hit[1]),
+            file=sys.stderr,
+        )
+        return 1
+    if hit:
+        print(
+            "trace-cast-scrub: %s is in the cast after the scrub, when the"
+            " control sequences are removed or played (first at line %d)."
+            " No output file." % hit,
+            file=sys.stderr,
+        )
+        return 1
     with open(args.dst, "w", encoding="utf-8") as f:
         f.write("".join(line + "\n" for line in out))
     return 0
