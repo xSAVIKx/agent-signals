@@ -10,6 +10,7 @@ when tmux is installed.
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -301,12 +302,26 @@ class SameAsTmux(unittest.TestCase):
             return out.decode("utf-8")
         finally:
             tmux("kill-server", capture_output=True)
-            # Wait for the server to end, so that no process stays.
+            # Wait 5 s for the server to end, so that no process stays.
+            # A server that still runs gets KILL, and the test fails.
+            hung = False
             for _ in range(100):
                 if pid is None or not pid_runs(pid):
                     break
                 time.sleep(0.05)
+            else:
+                hung = True
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                for _ in range(100):
+                    if not pid_runs(pid):
+                        break
+                    time.sleep(0.05)
             shutil.rmtree(d)
+            if hung:
+                self.fail("the tmux server %d did not end in 5 s after kill-server; it got KILL" % pid)
 
     def test_samples(self):
         for name, data in SAMPLES.items():

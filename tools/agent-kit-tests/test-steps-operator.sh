@@ -38,7 +38,7 @@ is_agy() {
 }
 # wait_agy PID...: wait 10 s at most until each PID runs the fake agy. On
 # a runner with one CPU, the step could look for the process before its
-# exec.
+# exec. A PID that does not run the fake agy after 10 s fails the test.
 wait_agy() {
   for _p in "$@"; do
     _n=0
@@ -46,10 +46,12 @@ wait_agy() {
       sleep 0.1
       _n=$((_n + 1))
     done
+    is_agy "$_p" || fail "wait_agy: pid $_p runs the fake agy" "no exec in 10 s"
   done
 }
 # wait_gone PID...: wait 10 s at most until each PID has ended. A detached
 # process is not a child of the test, so "wait" cannot wait for it.
+# A PID that still runs the fake agy after 10 s fails the test.
 wait_gone() {
   for _p in "$@"; do
     _n=0
@@ -57,7 +59,9 @@ wait_gone() {
       sleep 0.1
       _n=$((_n + 1))
     done
+    is_agy "$_p" && fail "wait_gone: pid $_p ends" "it runs 10 s after the kill"
   done
+  return 0
 }
 
 # An agy that started before the ask does not count.
