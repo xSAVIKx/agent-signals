@@ -73,6 +73,11 @@ fi
 dir=$(cd "$out" && pwd -P)
 os=$(kit_os)
 run=$dir/agent-signals-run-$os-$(date -u +%Y%m%dT%H%M%SZ)
+# A home that is not real needs a work root out of the real home (kit_in_home
+# in lib.sh). Refuse before the run folder exists.
+if [ "$home" != real ] && kit_in_home "$(kit_work_root "$run")"; then
+  kit_die "$KIT_USAGE" "the work folders would be in the real home ($(kit_work_root "$run")), and the home is $home. Set AGENT_SIGNALS_WORK to a folder out of the home and out of the temp folders, or give --out out of the temp folders"
+fi
 umask 077
 mkdir "$run" 2>/dev/null || kit_die "$KIT_FAIL" "cannot make the run folder $run"
 chmod 700 "$run"
