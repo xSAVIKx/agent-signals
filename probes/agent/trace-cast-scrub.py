@@ -38,9 +38,9 @@ scrub the decoded text of each event, and encodes the result again:
    home folder (SCRUB_HOME, else HOME) and each line of SCRUB_EXTRA.
    a. The joined text of the "o" events, and then of the "i" events,
       with the escape sequences and the zero-width characters removed.
-      The text of an OSC sequence (a title, a link) stays. Each other
-      control character, and the end of an OSC sequence, becomes a line
-      feed, so two lines do not join.
+      The body of an OSC, DCS, SOS, PM or APC sequence (a title, a
+      link) stays. Each other control character, and the end of such a
+      sequence, becomes a line feed, so two lines do not join.
    b. The screen. A small terminal model plays the "o" events and reads
       each changed screen line after each event. It knows the cursor
       moves, the erase sequences, the scroll region, and the insert and
@@ -154,6 +154,11 @@ PATH_CH = re.compile(r"[A-Za-z0-9._~/\\-]")
 SCRUB_TEXTS = ("/work/example", "/var/folders/<dir>", "/tmp/tmp.XXXXXXXXXX", "<sandbox>")
 # Characters with no width: the terminal model and check (a) drop them.
 ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f]")
+# A run of characters that are not zero-width.
+NOT_ZERO_WIDTH = re.compile("[^\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f]+")
+# A file URL up to its path: file:// and a host name, maybe empty
+# (OSC 7 gives file://HOST/PATH).
+FILE_URL_END = re.compile(r"file://[A-Za-z0-9.-]*\Z", re.IGNORECASE)
 # The C0 control characters other than ESC. Check (a) puts a line feed in
 # place of each one, so that two lines do not join into a false root.
 C0_RE = re.compile("[\x00-\x1a\x1c-\x1f\x7f]")
@@ -177,13 +182,19 @@ def leak_roots():
 def find_root(text, roots):
     """The (kind, index) of the root that comes first in TEXT, or None. A
     root counts when no path character comes just before it (a URL such
-    as file:///ROOT counts) and no name character comes just after it."""
+    as file:///ROOT or file://HOST/ROOT counts) and no name character
+    comes just after it."""
     best = None
     for kind, r in roots:
         i = text.find(r)
         while i >= 0 and (best is None or i < best[1]):
             j = i + len(r)
-            left = i == 0 or not PATH_CH.match(text[i - 1]) or text[max(i - 3, 0):i] == "://"
+            left = (
+                i == 0
+                or not PATH_CH.match(text[i - 1])
+                or text[max(i - 3, 0):i] == "://"
+                or FILE_URL_END.search(text, max(i - 270, 0), i) is not None
+            )
             if left and (j >= len(text) or not NAME_CH.match(text[j])):
                 best = (kind, i)
                 break
@@ -239,15 +250,34 @@ class Screen:
     def __init__(self, cols, rows):
         self.cols = min(max(1, cols), 1000)
         self.rows = min(max(1, rows), 1000)
+        self.pending = ""
         self.reset()
 
+    def resize(self, cols, rows):
+        """A new size. The text of the screen and of the kept main
+        screen stays (cut or padded), and so does an open sequence."""
+        cols = min(max(1, cols), 1000)
+        rows = min(max(1, rows), 1000)
+
+        def fit(grid):
+            g = [(r + [" "] * cols)[:cols] for r in grid[:rows]]
+            return g + [[" "] * cols for _ in range(rows - len(g))]
+
+        self.cols, self.rows = cols, rows
+        self.grid = fit(self.grid)
+        if self.main is not None:
+            self.main = (fit(self.main[0]), self.main[1], self.main[2])
+        self.top, self.bot = 0, rows - 1
+        self.clamp()
+        self.dirty = set(range(rows))
+
     def reset(self):
+        """ESC c. An open sequence of the next event stays in pending."""
         self.grid = [[" "] * self.cols for _ in range(self.rows)]
         self.x = self.y = 0
         self.top, self.bot = 0, self.rows - 1
         self.saved = (0, 0)
         self.main = None
-        self.pending = ""
         self.dirty = set(range(self.rows))
 
     def clamp(self):
@@ -486,8 +516,8 @@ def leak_check(header, rows, roots):
         return None
     # a. The text with the control sequences removed. The texts of the
     # events of one kind are joined first, so a sequence that two events
-    # split is one sequence. The text of an OSC sequence (a title, a link)
-    # stays, with a line feed for its end.
+    # split is one sequence. The body of an OSC, DCS, SOS, PM or APC
+    # sequence (a title, a link) stays, with a line feed for its end.
     for code in ("o", "i"):
         evs = [(n, ev[2]) for n, ev in rows if ev[1] == code]
         if not evs:
@@ -504,19 +534,31 @@ def leak_check(header, rows, roots):
         plen = [0]
 
         def add(text, at):
-            text = ZERO_WIDTH.sub("", text)
-            if text:
-                marks.append((plen[0], at))
-                parts.append(text)
-                plen[0] += len(text)
+            # AT: the offset in raw of the first character of TEXT. Each
+            # run with no zero-width character gets its own mark.
+            for z in NOT_ZERO_WIDTH.finditer(text):
+                marks.append((plen[0], at + z.start()))
+                parts.append(z.group(0))
+                plen[0] += len(z.group(0))
 
         pos = 0
         for m in SEQ_RE.finditer(raw):
             add(raw[pos:m.start()], pos)
             q = m.group(0)
-            if q.startswith("\x1b]"):
-                end = 1 if q.endswith("\x07") else 2 if q.endswith("\x1b\\") else 0
-                add(q[2:len(q) - end] + ("\n" if end else ""), m.start())
+            if q[:2] in ("\x1b]", "\x1bP", "\x1bX", "\x1b^", "\x1b_"):
+                # The body of an OSC, DCS, SOS, PM or APC sequence stays.
+                end = 1 if q.endswith("\x07") and q[1] == "]" else 2 if q.endswith("\x1b\\") else 0
+                body = q[2:len(q) - end]
+                if q[1] != "]" and body:
+                    # The first character of a DCS or APC body is often
+                    # a command letter (APC G of the kitty graphics). A
+                    # line feed after it lets a root start just after it.
+                    add(body[0] + "\n", m.start() + 2)
+                    add(body[1:], m.start() + 3)
+                else:
+                    add(body, m.start() + 2)
+                if end:
+                    add("\n", m.end() - end)
             elif C0_RE.match(q):
                 add("\n", m.start())
             pos = m.end()
@@ -535,7 +577,7 @@ def leak_check(header, rows, roots):
         if ev[1] == "r":
             try:
                 c, r = (int(v) for v in ev[2].split("x"))
-                scr = Screen(c, r)
+                scr.resize(c, r)
             except ValueError:
                 pass
             continue

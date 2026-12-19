@@ -636,6 +636,50 @@ with open(sys.argv[1], "w", encoding="utf-8") as f:
   python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/order.cast" "$T/order.out") >"$T/order.log" 2>&1
 expect_line "leak check: the first root in the text names the line" '^trace-cast-scrub: a root of SCRUB_EXTRA .*first at line 3' "$T/order.log"
 
+# Cases that only the screen model finds: check (a) sees
+# "/var/lib/otherexample-sessions/w1", which is no root. The model must
+# keep an open sequence ("ESC [1;" at the end of an event) for the next
+# event, also after ESC c and after a resize. More cases: an OSC 7 file
+# URL with a host, and the bodies of DCS and APC sequences. Note: the case
+# plain-two above is a control. It was refused before the carry of an
+# open sequence too.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    "carry": [
+        [0.1, "o", E + "[1;1H/var/lib/other/w1"],
+        [0.2, "o", E + "[1;"],
+        [0.3, "o", "10Hexample-sessions/w1"],
+    ],
+    "carry-reset": [
+        [0.1, "o", E + "c/var/lib/other" + E + "[1;"],
+        [0.2, "o", "10Hexample-sessions/w1"],
+    ],
+    "carry-resize": [
+        [0.1, "o", "/var/lib/other" + E + "[1;"],
+        [0.2, "r", "50x6"],
+        [0.3, "o", "10Hexample-sessions/w1"],
+    ],
+    "osc7-host": [[0.1, "o", E + "]7;file://myhost/var/lib/"], [0.2, "o", "example-sessions/w1\u0007"]],
+    "dcs-body": [[0.1, "o", E + "P1;/var/lib/"], [0.2, "o", "example-sessions/w1" + E + "\\\\"]],
+    "apc-body": [[0.1, "o", E + "_G/var/lib/"], [0.2, "o", "example-sessions/w1" + E + "\\\\"]],
+    "osc-line": [[0.1, "o", "x" + E + "]0;"], [0.2, "o", "​/var/lib/example-sessions\u0007"]],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in carry carry-reset carry-resize osc7-host dcs-body apc-body osc-line; do
+  (SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$c.cast" "$T/$c.out") >"$T/$c.log" 2>&1
+  expect_code "leak check: $c" 1 $?
+done
+expect_line "leak check: carry is found by the screen model (line 4)" 'first at line 4' "$T/carry.log"
+expect_line "leak check: the line of a root in an OSC body after a zero-width character" 'first at line 3' "$T/osc-line.log"
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1
