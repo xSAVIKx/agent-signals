@@ -236,4 +236,11 @@ expect_line "a step of a skipped agent skips" '^step: real-session-claude@operat
 expect_line "the summary records the skip" '^real-session-claude@operator: skip by-operator$' "$rs/summary.txt"
 expect_line "manifest.json of a run with no skip has an empty list" '"skip_agents": \[\]' "$(run_of "$T/u")/manifest.json"
 
+# The machine kind: "runner" on a GitHub Actions runner, else "real".
+mkdir -m 0700 "$T/m1" "$T/m2"
+(cd "$T/m1" && export HOME=$H && unset GITHUB_ACTIONS && kitc "$T/k" start --out "$T/m1") >/dev/null 2>&1
+expect_line "the manifest records a real machine" '^meta	machine	real$' "$(run_of "$T/m1")/manifest.tsv"
+(cd "$T/m2" && export HOME=$H GITHUB_ACTIONS=true && kitc "$T/k" start --out "$T/m2") >/dev/null 2>&1
+expect_line "the manifest records a runner" '^meta	machine	runner$' "$(run_of "$T/m2")/manifest.tsv"
+
 done_tests
