@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/xSAVIKx/agent-signals/compare/go/v0.24.0...go/v0.24.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **corpus:** record the account name replacement of older Codex CLI screens ([#255](https://github.com/xSAVIKx/agent-signals/issues/255)) ([f16f1b1](https://github.com/xSAVIKx/agent-signals/commit/f16f1b13ad982570b72c853068ec1770ef189a4a))
+
 ## [0.24.0](https://github.com/xSAVIKx/agent-signals/compare/go/v0.23.0...go/v0.24.0) (2026-12-17)
 
 

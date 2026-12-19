@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.1](https://github.com/xSAVIKx/agent-signals/compare/python-v0.17.0...python-v0.17.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **corpus:** record the account name replacement of older Codex CLI screens ([#255](https://github.com/xSAVIKx/agent-signals/issues/255)) ([f16f1b1](https://github.com/xSAVIKx/agent-signals/commit/f16f1b13ad982570b72c853068ec1770ef189a4a))
+
+
+### Documentation
+
+* **facts:** record the hooks and records of a 429 turn of Claude Code, Codex CLI and agy ([#258](https://github.com/xSAVIKx/agent-signals/issues/258)) ([843572d](https://github.com/xSAVIKx/agent-signals/commit/843572d48e966bda71ba25ec874592bef86bb56e))
+
 ## [0.17.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.16.0...python-v0.17.0) (2026-12-17)
 
 
