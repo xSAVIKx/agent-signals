@@ -1,0 +1,20 @@
+schema: 1
+agent: claude
+agent_version: 2.1.353
+measured: 2026-12-19
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: measured-edited
+edits:
+  - the kit scrubbed the paths (the work folder, and in option 2 the folder that holds it, to /work/example)
+  - the kit removed the blank lines at the end; they were added back to 40 lines
+description: >-
+  The shell command dialog of Claude Code 2.1.353 for "touch agent-signals-test.txt", in the mode manual.
+  It has no tip line. A blank line comes before and after the dashed frame of the command. The footer is
+  "tab to amend · esc to cancel".
+  The header shows the work folder as /work/example. Option 2 shows /work/example/shell-claude-manual-tmuxfrom: the scrub changed only the root of that path, and tmux joined the wrapped line, so "from" has no space before it. The screen is from the kit step shell-claude-manual@tmux (kit of this branch, home fixture, Linux Debian 13, x64), with the fake model of the kit (probes/agent/fake-model.py). No real model ran.
+expect:
+  state: PERMISSION
+  dialog: permission
+  question: "Do you want to proceed?"
+facts: [33, 107]
