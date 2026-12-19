@@ -722,6 +722,32 @@ expect_line "leak check: a long CSI sequence names the refusal" '^trace-cast-scr
 expect_no_line "leak check: the restored cursor gives no error" 'Traceback' "$T/restore-clamp.log"
 expect_line "leak check: the first hit in the raw text names the line" 'first at line 2' "$T/body-order.log"
 
+# A Windows drive root matches as in tools/scrub.sh: each letter in either
+# case, and each run of / and \ as one or more of them. A color sequence
+# splits each root, so the scrub does not change it.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+h = {"version": 2, "width": 60, "height": 5, "timestamp": 1700000000}
+casts = {
+    "win-lower": "see c:\\windows\\pri" + E + "[1mvate ok\r\n",
+    "win-mixed": "see C:/Windows\\\\Pri" + E + "[0mvate ok\r\n",
+    "win-exact": "see C:\\Windows\\Pri" + E + "[0mvate ok\r\n",
+    "win-longer": "see c:\\windows\\pri" + E + "[0mvateX ok\r\n",
+}
+for name, t in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h, [0.1, "o", t]]:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in win-lower:1 win-mixed:1 win-exact:1 win-longer:0; do
+  name=${c%:*}
+  want=${c#*:}
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA='C:\Windows\Private' && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  expect_code "leak check: $name" "$want" $?
+done
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1

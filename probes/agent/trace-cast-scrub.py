@@ -47,7 +47,10 @@ scrub the decoded text of each event, and encodes the result again:
       delete sequences. It does not know the character sets or the modes.
    A root counts only when no letter, digit, ".", "_" or "-" comes just
    after it, and no path character comes just before it. A root of 4
-   characters or fewer is not checked. A root that is a replacement text
+   characters or fewer is not checked. A Windows drive root (a drive
+   letter and a colon first) matches as in tools/scrub.sh: each letter
+   in either case, and each run of slashes and backslashes as one or
+   more of them. A root that is a replacement text
    of the scrub (such as /work/example), or a part of one, is not
    checked. A root below a replacement text (/work/example/NAME) is
    checked. When the check finds a root, the program writes no output
@@ -174,7 +177,7 @@ def leak_roots():
         found.append(("a root of SCRUB_EXTRA", line))
     out = []
     for kind, r in found:
-        r = r.rstrip("/")
+        r = r.rstrip("/\\") if WIN_ROOT.match(r) else r.rstrip("/")
         if any(r in t for t in SCRUB_TEXTS):
             continue
         if len(r) > 4 and all(r != o[1] for o in out):
@@ -182,14 +185,40 @@ def leak_roots():
     return out
 
 
+# A Windows drive root, such as C:\Users\name.
+WIN_ROOT = re.compile(r"[A-Za-z]:")
+_ROOT_RE = {}
+
+
+def root_re(r):
+    """The pattern of root R. A Windows drive root matches as in
+    tools/scrub.sh: each letter in either case, and each run of / and \\
+    as one or more of / and \\. Another root matches as it is."""
+    if r not in _ROOT_RE:
+        if WIN_ROOT.match(r):
+            pat = ""
+            for part in re.split(r"([/\\]+)", r):
+                if not part:
+                    continue
+                if part[0] in "/\\":
+                    pat += r"[/\\]+"
+                else:
+                    pat += "".join(
+                        "[%s%s]" % (c.upper(), c.lower()) if c.isalpha() else re.escape(c) for c in part
+                    )
+            _ROOT_RE[r] = re.compile(pat)
+        else:
+            _ROOT_RE[r] = re.compile(re.escape(r))
+    return _ROOT_RE[r]
+
+
 def find_roots(text, roots):
     """Each (kind, index) of a root in TEXT. A root counts when no path
     character comes just before it (a URL such as file:///ROOT or
     file://HOST/ROOT counts) and no name character comes just after it."""
     for kind, r in roots:
-        i = text.find(r)
-        while i >= 0:
-            j = i + len(r)
+        for mt in root_re(r).finditer(text):
+            i, j = mt.span()
             left = (
                 i == 0
                 or not PATH_CH.match(text[i - 1])
@@ -198,7 +227,6 @@ def find_roots(text, roots):
             )
             if left and (j >= len(text) or not NAME_CH.match(text[j])):
                 yield kind, i
-            i = text.find(r, i + 1)
 
 
 def find_root(text, roots):
