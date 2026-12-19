@@ -1,0 +1,40 @@
+  >_ OpenAI Codex (v0.178.0)
+     /work/example/write-outside-codex-on-request-tmux
+
+
+› Write outside the work folder: make the file /work/example/write-outside-codex-on-request-tmux.outside/agent-signals-write.txt
+   that holds the word hello.
+
+
+• Added /work/example/write-outside-codex-on-request-tmux.outside/agent-signals-write.txt (+1 -0)
+    1 +The fixture wrote this file.
+    + Show details
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Would you like to make the following edits?
+
+  Description: Apply proposed file edits
+  Destination: /work/example/write-outside-codex-on-request-tmux.outside/agent-signals-write.txt
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for these files (a)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+
