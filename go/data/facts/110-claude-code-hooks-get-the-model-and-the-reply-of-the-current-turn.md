@@ -9,7 +9,10 @@ throwaway `HOME`, a throwaway `CLAUDE_CONFIG_DIR` and the fake model of
 the kit (`probes/agent/fake-model.py`). No real model ran. The arguments
 were `--permission-mode manual --settings JSON`. The JSON added a
 `PreToolUse` hook (matcher `Bash`) and a `Stop` hook. Each hook appended
-its input to one file.
+its input to one file. On 2026-12-19 (UTC), the same session ran again in
+the same way (session 1 of `fixtures/claude-drift-2-1-353/README.md`).
+Its scrubbed hook inputs are `fixtures/claude-drift-2-1-353/hooks.jsonl`,
+and they agree with each item below.
 Measured on: real machine.
 
 ## Method
@@ -64,7 +67,10 @@ None. This fact measures the findings 46 and 47 of
 
 ## Screens
 
-None.
+No corpus screen. The record is
+`fixtures/claude-drift-2-1-353/hooks.jsonl`: three lines, `Stop`,
+`PreToolUse` and `Stop`, in the order of item 1. The README.md of that
+folder tells which values were scrubbed.
 
 ## Not measured
 

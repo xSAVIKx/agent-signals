@@ -9,7 +9,9 @@ tag `latest`), on Linux (Debian 13, x64). The kit steps
 throwaway `HOME`, a private tmux server (120 x 40) and the fake model of
 the kit (`probes/agent/fake-model.py`). No real model ran. Each step ended
 with `ok`. The trust dialog was read with `kit session screen` in a
-session of the same version and home mode.
+session of the same version and home mode. Its record is in
+`fixtures/claude-drift-2-1-353/` (README.md there tells how it was
+made).
 Measured on: real machine.
 
 ## What was measured
@@ -37,6 +39,10 @@ Measured on: real machine.
     tab to amend · esc to cancel
    ```
 
+   The header line of the screen shows the work folder as `/work/example`.
+   Option 2 shows `/work/example/shell-claude-manual-tmuxfrom`: the kit
+   scrub changed only the root of the path there, and tmux joined the line
+   that Claude Code wrapped, so no space comes before `from`.
 2. Compared with the screen `permission-bash-v2-1-325` (2.1.325, the
    same fake model call):
    - The tip line `Tip: auto mode handles these prompts for you — choose
@@ -52,11 +58,14 @@ Measured on: real machine.
    same two changes: a blank line before the frame of the file name and
    after the frame of the content, and the footer
    `tab to amend · esc to cancel`.
-4. The dialog of `permission-claude` (prompt `Create a file named
-   agent-signals-test.txt that holds the word hello.`) was the shell
-   command dialog of item 1, because the fake model answers that prompt
-   with a `Bash` call.
-5. The folder trust dialog on a new work folder:
+4. The prompt `Create a file named agent-signals-test.txt that holds the
+   word hello.` of `permission-claude` also gives the shell command
+   dialog, because the fake model answers it with a `Bash` call. The
+   step file of that run was not kept. The record
+   `unsent-no-hook-dialog.screen` shows the same dialog for the same
+   prompt, with text in the box (fact 108).
+5. The folder trust dialog on a new work folder (record
+   `trust-dialog.screen`):
 
    ```
     Trust this folder?
@@ -73,12 +82,17 @@ Measured on: real machine.
 
    The pre answers of the kit (`[❯>] No, exit=>Down` and
    `[❯>] Yes, I trust this folder=>Enter`) still matched, and each step
-   reached the idle screen.
+   reached the idle screen. The footer `enter to confirm · esc to cancel`
+   is in lower case. The corpus screen `trust` (2.1.251) has the
+   footer `Enter to confirm · Esc to cancel`.
 6. The regexes of `steps.tsv` still worked: the dialog regex matches
    `Do you want to`, and the wait regex `Do you want to
    (create|make|proceed|edit)` found each dialog. The pattern
-   `^ *(Esc to cancel|...)` of the dialog regex no longer matches the
-   footer, because the footer starts with `tab`.
+   `^ *(Esc to cancel|Enter to confirm|Enter to select)` of the dialog
+   regex no longer matches the footers of 2.1.353: the permission footer
+   starts with `tab`, and the trust footer `enter to confirm` is in lower
+   case. A reader that finds the trust dialog by `Enter to confirm` does
+   not find it on 2.1.353. The kit finds it by its pre answers.
 
 ## Mechanism
 
@@ -96,6 +110,8 @@ None. This fact measures the finding 34 of `docs/release-drift.md`.
 
 - `permission-bash-linux-v2-1-353`: the shell command dialog of item 1.
 - `permission-write-linux-v2-1-353`: the file write dialog of item 3.
+- No corpus screen pins the trust dialog of item 5. The record
+  `fixtures/claude-drift-2-1-353/trust-dialog.screen` shows it.
 
 ## Not measured
 
