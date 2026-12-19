@@ -348,7 +348,8 @@ wait_busy() {
 #     read, each sleep and each read get only the time to the hard limit.
 #   - The window of SECONDS starts when the base read ends, so that a slow
 #     read (a new pwsh process for each conpty read on Windows) does not
-#     use up the window. At least one read follows the base read.
+#     use up the window. A change counts only when its read ends before
+#     the end of the window.
 # session-step.ps1 (Test-Moves) does the same.
 moves_why=
 moves() {
@@ -361,6 +362,9 @@ moves() {
   while :; do
     sleep 0.5
     grab_two "$2" || return 0
+    # A read that ends after the window does not count: its change can
+    # come after the window.
+    [ "$(kit_ms)" -lt "$_mwin" ] || return 1
     if ! cmp -s "$2.0" "$2"; then
       _mchanges=$((_mchanges + 1))
       if [ "$_mchanges" -ge 2 ]; then
@@ -369,7 +373,6 @@ moves() {
       fi
       cp "$2" "$2.0"
     fi
-    [ "$(kit_ms)" -lt "$_mwin" ] || return 1
   done
 }
 

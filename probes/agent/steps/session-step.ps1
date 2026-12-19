@@ -406,7 +406,8 @@ function Wait-Busy([string]$Re, [int]$Seconds) {
 #     read, each sleep and each read get only the time to the hard limit.
 #   - The window of SECONDS starts when the base read ends, so that a slow
 #     read (each read starts a new pwsh process) does not use up the
-#     window. At least one read follows the base read.
+#     window. A change counts only when its read ends before the end of
+#     the window.
 # $sc does not change. session-step.sh (moves) does the same.
 $script:movesWhy = ''
 function Read-MovesOnce([datetime]$Hard) {
@@ -435,12 +436,14 @@ function Test-Moves([int]$Seconds) {
         Start-Sleep -Milliseconds 500
         $now = Read-MovesScreen $hard
         if ($null -eq $now) { return $true }
+        # A read that ends after the window does not count: its change can
+        # come after the window.
+        if ((Get-Date) -ge $window) { return $false }
         if ($now -cne $last) {
             $changes++
             if ($changes -ge 2) { $script:movesWhy = 'the screen changed 2 times'; return $true }
             $last = $now
         }
-        if ((Get-Date) -ge $window) { return $false }
     }
 }
 # Test-NoRecords TEXT: true when the guided file shows no changed file
