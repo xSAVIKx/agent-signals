@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.31.1](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.31.0...corpus-v0.31.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **corpus:** record the account name replacement of older Codex CLI screens ([#255](https://github.com/xSAVIKx/agent-signals/issues/255)) ([f16f1b1](https://github.com/xSAVIKx/agent-signals/commit/f16f1b13ad982570b72c853068ec1770ef189a4a))
+* **kit:** do not count a stale busy line as a busy agent ([#267](https://github.com/xSAVIKx/agent-signals/issues/267)) ([0a2f22e](https://github.com/xSAVIKx/agent-signals/commit/0a2f22e32484642637ce5988e39675b1e08d4fe4))
+* remove the causes of four flaky tests ([#274](https://github.com/xSAVIKx/agent-signals/issues/274)) ([dc3c8c1](https://github.com/xSAVIKx/agent-signals/commit/dc3c8c10295a00c1e4221ed2ba06cb08a717612f))
+* **tools:** copy the data without cp -R in the sync scripts ([#261](https://github.com/xSAVIKx/agent-signals/issues/261)) ([afc0121](https://github.com/xSAVIKx/agent-signals/commit/afc0121e6f0f9c5f5665d2b9bf94d0b15512ea0c))
+* **tools:** take the home and the machine of a screen description from the run ([#273](https://github.com/xSAVIKx/agent-signals/issues/273)) ([a1fb5f7](https://github.com/xSAVIKx/agent-signals/commit/a1fb5f76543ad80191f8344b4dbe2465ba268ca8))
+* **validate:** refuse macOS temp folder paths ([#256](https://github.com/xSAVIKx/agent-signals/issues/256)) ([8b584a5](https://github.com/xSAVIKx/agent-signals/commit/8b584a56a88b6aa41d166f62742070b456d52d36))
+
 ## [0.31.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.30.0...corpus-v0.31.0) (2026-12-17)
 
 
