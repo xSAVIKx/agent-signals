@@ -35,8 +35,10 @@
 #                  When the prompt holds @UNSENT@, the step sends only
 #                  the text before it. It types the text after it with
 #                  no Enter, and keeps the screen "unsent text" after
-#                  1 s. After the hold, it sends Enter, keeps the screen
-#                  "after Enter" after 2 s, then sends KIT_ANSWER.
+#                  1 s. After the hold of a dialog, it sends Enter, keeps
+#                  the screen "after Enter" after 2 s, then sends
+#                  KIT_ANSWER. With no dialog, it sends no Enter for the
+#                  text.
 #      new-chat    send the prompt (/clear) and Enter, wait for an idle
 #                  screen that does not show the prompt text.
 #      interrupt   send the prompt and Enter, wait for KIT_WAIT_REGEX (the
@@ -800,12 +802,17 @@ case $KIT_KIND in
         sent="no dialog in $WAIT_S s. Send: $KIT_ANSWER"
       fi
     fi
-    if [ -n "$unsent" ]; then
+    # The Enter of the unsent text goes only to a dialog. With no dialog, a
+    # busy agent would queue the text as a second prompt, and the step
+    # would use one more model turn than its cost.
+    if [ -n "$unsent" ] && [ "$rc" -eq 0 ]; then
       say "send Enter for the unsent text"
       keys Enter
       sleep 2
       screen "$tmp/s" || stop_now screen-failed
       save "after Enter" "$tmp/s"
+    elif [ -n "$unsent" ]; then
+      say "no dialog: send no Enter for the unsent text"
     fi
     # The log line of the answer comes after the Enter of the unsent text,
     # in the order of the keys.
