@@ -19,6 +19,31 @@ expect_code "a start with no backend is bad use" 2 $?
 kit session screen nosuch >"$T/out" 2>&1
 expect_code "the screen of an unknown session is bad use" 2 $?
 
+# test_work_root_not_in_real_home: a session with a home that is not real
+# must not get a work folder in the real home. An agent reads the settings
+# files in the folders above its work folder, so it would see the files of
+# the real home. The home here is a fake home with a settings file.
+mkdir -p "$T/hr/.codex"
+echo 'model = "fake"' >"$T/hr/.codex/config.toml"
+for m in throwaway fixture; do
+  (unset AGENT_SIGNALS_WORK && HOME=$T/hr && export HOME && kit session start r1 stub --via tmux --cmd "sh '$stub'" --home "$m") >"$T/out" 2>&1
+  expect_code "work root: a $m home in a temp run is refused" 2 $?
+  expect_line "work root: the refusal names the real home ($m)" "^kit: the work folder is in the real home" "$T/out"
+  (HOME=$T/hr && export HOME && export AGENT_SIGNALS_WORK=$T/hr/proj && kit session start r1 stub --via tmux --cmd "sh '$stub'" --home "$m") >"$T/out" 2>&1
+  expect_code "work root: AGENT_SIGNALS_WORK in the real home with a $m home is refused" 2 $?
+done
+if [ -e "$T/hr/agent-signals-work" ] || [ -e "$T/hr/proj" ] || [ -e "$T/run0/sessions/r1" ]; then
+  fail "work root: a refused start makes no folder" "$(ls -A "$T/hr" | tr '\n' ' ')"
+else
+  pass "work root: a refused start makes no folder"
+fi
+(unset AGENT_SIGNALS_WORK && HOME=$T/hr && export HOME && kit start --home fixture --out "$T") >"$T/out" 2>&1
+expect_code "work root: kit start with a fixture home in a temp folder is refused" 2 $?
+if ls -d "$T"/agent-signals-run-* >/dev/null 2>&1; then fail "work root: a refused kit start makes no run folder" "a run folder exists"; else pass "work root: a refused kit start makes no run folder"; fi
+(unset AGENT_SIGNALS_WORK && HOME=$T/hr && export HOME && export AGENT_SIGNALS_WORK=$T/w0 && kit start --home fixture --out "$T") >"$T/out" 2>&1
+expect_code "work root: kit start with a fixture home and a work root out of the home" 0 $?
+rm -rf "$T"/agent-signals-run-* "$T/.agent-signals-run"
+
 # With no usable uv and no pyte, the pty backend exits 3.
 mkdir "$T/nopyte"
 printf '#!/bin/sh\nexit 1\n' >"$T/nopyte/uv"
@@ -312,10 +337,10 @@ if have tmux; then
   kit session stop a3 >"$T/out" 2>&1
 
   # test_work_root_out_of_temp: with no AGENT_SIGNALS_WORK, a run in a
-  # temp folder gets its work folders in HOME/agent-signals-work, and the
-  # stop deletes them.
+  # temp folder gets its work folders in HOME/agent-signals-work for a real
+  # home, and the stop deletes them.
   mkdir -p "$T/h2"
-  (unset AGENT_SIGNALS_WORK && HOME=$T/h2 && export HOME && kit session start w1 stub --via tmux --cmd "sh '$stub'") >"$T/out" 2>&1
+  (unset AGENT_SIGNALS_WORK && HOME=$T/h2 && export HOME && kit session start w1 stub --via tmux --cmd "sh '$stub'" --home real) >"$T/out" 2>&1
   expect_code "work root: a start in a temp run" 0 $?
   w=$(cat "$run/sessions/w1/work")
   case $w in

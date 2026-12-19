@@ -392,6 +392,9 @@ kit_temp_place() {
 #                               name of RUN, HASH comes from its path.
 #   AGENT_SIGNALS_WORK=in-run   RUN/work, also in a temp folder (the tests).
 #   AGENT_SIGNALS_WORK=PATH     PATH.
+# An agent reads the settings files in the folders above its work folder.
+# So a session with a home that is not real must not have a work folder in
+# the real home: "kit session start" refuses it (kit_in_home).
 kit_work_root() {
   case ${AGENT_SIGNALS_WORK:-} in
     in-run) echo "$1/work" ;;
@@ -405,6 +408,24 @@ kit_work_root() {
       fi
       ;;
   esac
+}
+
+# kit_in_home PATH: true when PATH is the real home (HOME) or a folder
+# below it. PATH does not have to exist: the kit resolves the nearest
+# folder above it that exists. A HOME that is "/" or not set is not a home.
+kit_in_home() {
+  [ -n "${HOME:-}" ] && [ "$HOME" != / ] || return 1
+  _ih=$(cd "$HOME" 2>/dev/null && pwd -P) || _ih=${HOME%/}
+  _ip=${1%/} _it=
+  while [ -n "$_ip" ] && [ ! -d "$_ip" ]; do
+    _it=/${_ip##*/}$_it
+    case $_ip in */*) _ip=${_ip%/*} ;; *) _ip=. ;; esac
+  done
+  _ip=$(cd "${_ip:-/}" 2>/dev/null && pwd -P)$_it
+  for _ir in "$_ih" "${HOME%/}"; do
+    case $_ip/ in "$_ir"/*) return 0 ;; esac
+  done
+  return 1
 }
 
 # kit_work_tidy DIR: delete DIR, a work root, when it is empty, and then
