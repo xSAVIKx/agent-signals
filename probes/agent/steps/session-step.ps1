@@ -429,7 +429,13 @@ function Read-MovesOnce([datetime]$Hard) {
 # Read-MovesScreen HARD: Read-MovesOnce, and one more try when the first
 # read fails and 1 s is left.
 function Read-MovesScreen([datetime]$Hard) {
-    if ([string]$env:AGENT_SIGNALS_SLOW_READ -match '^[1-9][0-9]{0,3}$') { Start-Sleep -Milliseconds ([int]$env:AGENT_SIGNALS_SLOW_READ) }
+    # The test delay gets only the time to the hard limit. With no time
+    # left, no read starts: the result is a failed read.
+    if ([string]$env:AGENT_SIGNALS_SLOW_READ -match '^[1-9][0-9]{0,3}$') {
+        $ms = [int][math]::Floor(($Hard - (Get-Date)).TotalMilliseconds)
+        if ($ms -lt 1000) { return $null }
+        Start-Sleep -Milliseconds ([math]::Min([int]$env:AGENT_SIGNALS_SLOW_READ, $ms))
+    }
     $s = Read-MovesOnce $Hard
     if ($null -ne $s) { return $s }
     return (Read-MovesOnce $Hard)

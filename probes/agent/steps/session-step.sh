@@ -400,7 +400,13 @@ moves() {
 grab_two() {
   case ${AGENT_SIGNALS_SLOW_READ:-} in
     [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9])
-      sleep "$((AGENT_SIGNALS_SLOW_READ / 1000)).$(printf %03d $((AGENT_SIGNALS_SLOW_READ % 1000)))"
+      # The test delay gets only the time to the hard limit. With no time
+      # left, no read starts: the result is a failed read.
+      _gms=$((_mhard - $(kit_ms)))
+      [ "$_gms" -ge 1000 ] || return 1
+      [ "$AGENT_SIGNALS_SLOW_READ" -lt "$_gms" ] && _gms=$AGENT_SIGNALS_SLOW_READ
+      sleep "$((_gms / 1000)).$(printf %03d $((_gms % 1000)))"
+      [ $((_mhard - $(kit_ms))) -ge 1000 ] || return 1
       ;;
   esac
   grab_by $((_mhard - $(kit_ms))) "$1" && return 0
