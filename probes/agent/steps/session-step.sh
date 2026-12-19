@@ -32,6 +32,13 @@
 #      permission  send the prompt and Enter, wait for KIT_WAIT_REGEX (the
 #                  dialog, 90 s), hold the dialog for 30 s so that the
 #                  watch sees it, send KIT_ANSWER, wait for idle (10 s).
+#                  When the prompt holds @UNSENT@, the step sends only
+#                  the text before it. It types the text after it with
+#                  no Enter, and keeps the screen "unsent text" after
+#                  1 s. After the hold of a dialog, it sends Enter, keeps
+#                  the screen "after Enter" after 2 s, then sends
+#                  KIT_ANSWER. With no dialog, it sends no Enter for the
+#                  text.
 #      new-chat    send the prompt (/clear) and Enter, wait for an idle
 #                  screen that does not show the prompt text.
 #      interrupt   send the prompt and Enter, wait for KIT_WAIT_REGEX (the
@@ -699,6 +706,16 @@ case ${KIT_PROMPT:-} in
     KIT_PROMPT=$(printf '%s' "$KIT_PROMPT" | awk -v o="$outside/agent-signals-write.txt" '{ gsub(/@OUTSIDE@/, o); print }')
     ;;
 esac
+# The unsent text: the text after @UNSENT@ in a permission prompt. The
+# step types it after the prompt and sends no Enter for it until the
+# dialog was held.
+unsent=
+case $KIT_KIND:${KIT_PROMPT:-} in
+  permission:*@UNSENT@*)
+    unsent=${KIT_PROMPT#*@UNSENT@}
+    KIT_PROMPT=${KIT_PROMPT%%@UNSENT@*}
+    ;;
+esac
 say "start a session of $KIT_AGENT on $KIT_BACKEND"
 start_session
 work=$(cat "$KIT_RUN/sessions/$sess/work")
@@ -756,6 +773,13 @@ case $KIT_KIND in
   permission)
     say "send the prompt, wait for the dialog ($WAIT_S s)"
     send "$KIT_PROMPT"
+    if [ -n "$unsent" ]; then
+      say "type the unsent text, with no Enter"
+      ses send "$sess" "$unsent" >/dev/null || broken
+      sleep 1
+      screen "$tmp/s" || stop_now screen-failed
+      save "unsent text" "$tmp/s"
+    fi
     wait_re "$KIT_WAIT_REGEX" "$WAIT_S" "$tmp/s"
     rc=$?
     bad "$rc"
@@ -766,18 +790,33 @@ case $KIT_KIND in
       say "the dialog shows. Hold it for $HOLD_S s"
       sleep "$(clip "$HOLD_S")"
       alive || stop_now agent-ended
-      say "send: $KIT_ANSWER"
+      sent="send: $KIT_ANSWER"
     else
       save last "$tmp/s"
       why=no-dialog
       if has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
         # The agent still works: a dialog can come later.
         why=busy-at-end
-        say "no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
+        sent="no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
       else
-        say "no dialog in $WAIT_S s. Send: $KIT_ANSWER"
+        sent="no dialog in $WAIT_S s. Send: $KIT_ANSWER"
       fi
     fi
+    # The Enter of the unsent text goes only to a dialog. With no dialog, a
+    # busy agent would queue the text as a second prompt, and the step
+    # would use one more model turn than its cost.
+    if [ -n "$unsent" ] && [ "$rc" -eq 0 ]; then
+      say "send Enter for the unsent text"
+      keys Enter
+      sleep 2
+      screen "$tmp/s" || stop_now screen-failed
+      save "after Enter" "$tmp/s"
+    elif [ -n "$unsent" ]; then
+      say "no dialog: send no Enter for the unsent text"
+    fi
+    # The log line of the answer comes after the Enter of the unsent text,
+    # in the order of the keys.
+    say "$sent"
     keys_answer "${KIT_ANSWER:-}"
     sleep 1
     wait_idle "$AFTER_S" "$tmp/s"
