@@ -665,6 +665,9 @@ casts = {
     "osc7-host": [[0.1, "o", E + "]7;file://myhost/var/lib/"], [0.2, "o", "example-sessions/w1\u0007"]],
     "dcs-body": [[0.1, "o", E + "P1;/var/lib/"], [0.2, "o", "example-sessions/w1" + E + "\\\\"]],
     "apc-body": [[0.1, "o", E + "_G/var/lib/"], [0.2, "o", "example-sessions/w1" + E + "\\\\"]],
+    # A body that starts with the root itself.
+    "dcs-root": [[0.1, "o", E + "P/var/lib/example-sessions/w1" + E + "\\\\"]],
+    "apc-root": [[0.1, "o", E + "_/var/lib/example-sessions" + E + "\\\\"]],
     "osc-line": [[0.1, "o", "x" + E + "]0;"], [0.2, "o", "​/var/lib/example-sessions\u0007"]],
 }
 for name, evs in casts.items():
@@ -672,7 +675,7 @@ for name, evs in casts.items():
         for x in [h] + evs:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
 ' "$T"
-for c in carry carry-reset carry-resize osc7-host dcs-body apc-body osc-line; do
+for c in carry carry-reset carry-resize osc7-host dcs-body apc-body dcs-root apc-root osc-line; do
   (SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
     python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$c.cast" "$T/$c.out") >"$T/$c.log" 2>&1
   expect_code "leak check: $c" 1 $?

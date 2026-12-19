@@ -549,14 +549,15 @@ def leak_check(header, rows, roots):
                 # The body of an OSC, DCS, SOS, PM or APC sequence stays.
                 end = 1 if q.endswith("\x07") and q[1] == "]" else 2 if q.endswith("\x1b\\") else 0
                 body = q[2:len(q) - end]
-                if q[1] != "]" and body:
+                add(body, m.start() + 2)
+                if q[1] != "]" and len(body) > 1:
                     # The first character of a DCS or APC body is often
-                    # a command letter (APC G of the kitty graphics). A
-                    # line feed after it lets a root start just after it.
-                    add(body[0] + "\n", m.start() + 2)
+                    # a command letter (APC G of the kitty graphics). The
+                    # body is checked a second time with no first
+                    # character, so a root can start just after it. The
+                    # first copy finds a root at the start of the body.
+                    add("\n", m.start() + 2)
                     add(body[1:], m.start() + 3)
-                else:
-                    add(body, m.start() + 2)
                 if end:
                     add("\n", m.end() - end)
             elif C0_RE.match(q):
