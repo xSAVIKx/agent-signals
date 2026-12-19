@@ -37,13 +37,17 @@ scrub the decoded text of each event, and encodes the result again:
    program reads the scrubbed cast two times and looks for each root: the
    home folder (SCRUB_HOME, else HOME) and each line of SCRUB_EXTRA.
    a. The text of the "o" events, and then of the "i" events, with the
-      control sequences removed.
+      escape sequences and the zero-width characters removed. Each other
+      control character becomes a line feed, so two lines do not join.
    b. The screen. A small terminal model plays the "o" events and reads
       each changed screen line after each event. It knows the cursor
       moves, the erase sequences, the scroll region, and the insert and
       delete sequences. It does not know the character sets or the modes.
    A root counts only when no letter, digit, ".", "_" or "-" comes just
-   after it. A root of 4 characters or fewer is not checked. When the
+   after it, and no path character comes just before it. A root of 4
+   characters or fewer is not checked. A root that holds a replacement
+   text of the scrub (such as /work/example), or that is a part of one,
+   is not checked. When the
    check finds a root, the program writes no output file, names the kind
    of root and the line of the event (not the path), and exits 1. The
    program does not try to scrub such a path: its parts can be in many
@@ -137,6 +141,18 @@ SEQ_RE = re.compile(
     "|[\x00-\x1f\x7f]"
 )
 NAME_CH = re.compile(r"[A-Za-z0-9._-]")
+# A character that can be in a path: a root that comes just after one is
+# a part of a longer path, not the root.
+PATH_CH = re.compile(r"[A-Za-z0-9._~/\\-]")
+# The texts that the scrub puts in place of a path. A root that holds one,
+# or that is a part of one, is not checked: the scrubbed cast holds these
+# texts on purpose (AGENT_SIGNALS_WORK=/work/example in CI).
+SCRUB_TEXTS = ("/work/example", "/var/folders/<dir>", "/tmp/tmp.XXXXXXXXXX", "<sandbox>")
+# Characters with no width: the terminal model and check (a) drop them.
+ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f]")
+# The C0 control characters other than ESC. Check (a) puts a line feed in
+# place of each one, so that two lines do not join into a false root.
+C0_RE = re.compile("[\x00-\x1a\x1c-\x1f\x7f]")
 
 
 def leak_roots():
@@ -147,19 +163,22 @@ def leak_roots():
     out = []
     for kind, r in found:
         r = r.rstrip("/")
+        if any(t in r or r in t for t in SCRUB_TEXTS):
+            continue
         if len(r) > 4 and all(r != o[1] for o in out):
             out.append((kind, r))
     return out
 
 
 def find_root(text, roots):
-    """The first (kind, index) of a root in TEXT that no name character
-    follows, or None."""
+    """The first (kind, index) of a root in TEXT that no path character
+    comes just before and no name character comes just after, or None."""
     for kind, r in roots:
         i = text.find(r)
         while i >= 0:
             j = i + len(r)
-            if j >= len(text) or not NAME_CH.match(text[j]):
+            left = i == 0 or not PATH_CH.match(text[i - 1])
+            if left and (j >= len(text) or not NAME_CH.match(text[j])):
                 return kind, i
             i = text.find(r, i + 1)
     return None
@@ -167,7 +186,11 @@ def find_root(text, roots):
 
 class Screen:
     """A small terminal model. It keeps the text of each screen line, not
-    the colors. A cell holds one character. The second cell of a wide
+    the colors. Its limits: one screen (a switch to or from the alternate
+    screen clears it), no character sets, no modes (origin, insert, auto
+    wrap off), no tab stops other than each 8 columns, and the width of a
+    character from unicodedata only (no emoji sequences). A path that
+    wraps over two screen lines is not joined. A cell holds one character. The second cell of a wide
     character holds "". The column can be one past the last column: the
     next character then goes to the next line (the deferred wrap)."""
 
@@ -205,8 +228,8 @@ class Screen:
 
     def put(self, ch):
         w = 1
-        if ch >= "̀":
-            if unicodedata.combining(ch):
+        if ch >= "\u0300":
+            if unicodedata.combining(ch) or ZERO_WIDTH.match(ch):
                 return
             if unicodedata.east_asian_width(ch) in ("W", "F"):
                 w = 2
@@ -227,6 +250,15 @@ class Screen:
         self.dirty.add(y)
 
     def csi(self, params, final):
+        # A switch to or from the alternate screen: the model has one
+        # screen, so it clears it.
+        if params[:1] == "?" and final in "hl":
+            if any(m in ("47", "1047", "1049") for m in params[1:].split(";")):
+                for y in range(self.rows):
+                    self.erase(y, 0, self.cols)
+                if params[1:] == "1049" and final == "h":
+                    self.saved = (self.x, self.y)
+            return
         if params[:1] in ("?", ">", "<", "="):
             return
         nums = []
@@ -351,7 +383,7 @@ class Screen:
         characters goes in as slices."""
         if not run:
             return
-        if max(run) >= "̀":
+        if max(run) >= "\u0300":
             for ch in run:
                 self.put(ch)
             return
@@ -391,7 +423,8 @@ def leak_check(header, rows, roots):
         parts = []
         total = 0
         for n, t in evs:
-            t = SEQ_RE.sub("", t)
+            t = SEQ_RE.sub(lambda m: "\n" if C0_RE.match(m.group(0)) else "", t)
+            t = ZERO_WIDTH.sub("", t)
             starts.append((total, n))
             parts.append(t)
             total += len(t)

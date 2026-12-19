@@ -537,6 +537,43 @@ expect_line "split path: the screen check names the event" '^trace-cast-scrub: t
 expect_code "split path: parts on two screen lines and a full path pass" 0 "$(cat "$T/split-none.code")"
 expect_no_line "split path: the full path is scrubbed" 'example-sessions/w1 ok' "$T/split-none.out"
 
+# The leak check: a root that is a replacement text of the scrub (CI sets
+# AGENT_SIGNALS_WORK=/work/example), a short home inside a longer path or
+# after a line end, the alternate screen, and zero-width characters.
+python3 -I -c '
+import json, sys
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    "rep-text": [[0.1, "o", "cwd /work/example/w1 ok\r\n"]],
+    "short-home": [
+        [0.1, "o", "a/x\r\nroot ok\r\n"],
+        [0.2, "o", "see /opt/root and /x/root/y\r\n"],
+    ],
+    "alt-screen": [
+        [0.1, "o", "\u001b[1;1H/var/lib/other"],
+        [0.2, "o", "\u001b[?1049h\u001b[1;10Hexample-sessions/w1"],
+    ],
+    "zero-width": [[0.1, "o", "cwd /var/lib/​example-sessions/w1 ok\r\n"]],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+printf '#!/bin/sh\ncat "$1"\n' >"$T/cat-scrub2.sh"
+(SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA=/work/example && export SCRUB_HOME SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/rep-text.cast" "$T/rep-text.out") >"$T/rep-text.log" 2>&1
+expect_code "leak check: a root that is the replacement text /work/example is not checked" 0 $?
+(SCRUB_HOME=/root && export SCRUB_HOME && unset SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/short-home.cast" "$T/short-home.out") >"$T/short-home.log" 2>&1
+expect_code "leak check: a short home in a longer path or after a line end is not a hit" 0 $?
+(SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/alt-screen.cast" "$T/alt-screen.out") >"$T/alt-screen.log" 2>&1
+expect_code "leak check: a switch to the alternate screen clears the screen" 0 $?
+(SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/zero-width.cast" "$T/zero-width.out") >"$T/zero-width.log" 2>&1
+expect_code "leak check: a zero-width character inside a root is a hit" 1 $?
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1
