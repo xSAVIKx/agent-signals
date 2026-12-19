@@ -352,27 +352,37 @@ wait_busy() {
 # run 49413524250). One change is not enough: one read can catch a screen
 # in the middle of a redraw. moves_why gets the reason of a true result.
 # Times:
-#   - A hard limit of SECONDS + 10 s starts before the base read. The base
+#   - A hard limit of SECONDS + 15 s starts before the base read. The base
 #     read, each sleep and each read get only the time to the hard limit.
 #   - The window of SECONDS starts when the base read ends, so that a slow
 #     read (a new pwsh process for each conpty read on Windows) does not
 #     use up the window. A change counts only when its read ends before
-#     the end of the window.
+#     the end of the window, or when its read is one of the first 3 reads
+#     after the base read. A read on windows-11-arm can take more than
+#     2 s. Then only one read ends in a window of 5 s, and a moving busy
+#     line looks stale (Probes run 50523523556).
+# For the tests, AGENT_SIGNALS_SLOW_READ=MS (1 to 9999) makes each read of
+# the check start MS ms later, as a slow read does.
 # session-step.ps1 (Test-Moves) does the same.
 moves_why=
 moves() {
-  _mhard=$(($(kit_ms) + $(clip $(($1 + 10))) * 1000))
+  _mhard=$(($(kit_ms) + $(clip $(($1 + 15))) * 1000))
   moves_why="a screen read failed or did not end in time"
   grab_two "$2.0" || return 0
   _mwin=$(($(kit_ms) + $1 * 1000))
   [ "$_mwin" -le "$_mhard" ] || _mwin=$_mhard
   _mchanges=0
+  _mreads=0
   while :; do
     sleep 0.5
     grab_two "$2" || return 0
+    _mreads=$((_mreads + 1))
     # A read that ends after the window does not count: its change can
-    # come after the window.
-    [ "$(kit_ms)" -lt "$_mwin" ] || return 1
+    # come after the window. The first 3 reads count also when they end
+    # after the window, so that a slow read gets 3 tries.
+    _mlate=
+    [ "$(kit_ms)" -lt "$_mwin" ] || _mlate=1
+    [ -n "$_mlate" ] && [ "$_mreads" -gt 3 ] && return 1
     if ! cmp -s "$2.0" "$2"; then
       _mchanges=$((_mchanges + 1))
       if [ "$_mchanges" -ge 2 ]; then
@@ -381,12 +391,18 @@ moves() {
       fi
       cp "$2" "$2.0"
     fi
+    [ -n "$_mlate" ] && [ "$_mreads" -ge 3 ] && return 1
   done
 }
 
 # grab_two FILE: grab_by with the time to the hard limit of moves, and one
 # more try when the first read fails and 1 s is left.
 grab_two() {
+  case ${AGENT_SIGNALS_SLOW_READ:-} in
+    [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9])
+      sleep "$((AGENT_SIGNALS_SLOW_READ / 1000)).$(printf %03d $((AGENT_SIGNALS_SLOW_READ % 1000)))"
+      ;;
+  esac
   grab_by $((_mhard - $(kit_ms))) "$1" && return 0
   [ $((_mhard - $(kit_ms))) -ge 1000 ] || return 1
   grab_by $((_mhard - $(kit_ms))) "$1"

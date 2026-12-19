@@ -121,6 +121,15 @@ if [ -n "$ran" ]; then
   section "$f" '^################ screen: last$' '^################ ' >"$T/sec"
   expect_line "busy at end: the last screen shows the busy text" 'esc to interrupt' "$T/sec"
 
+  # test_busy_slow_read: each screen read of the busy check starts 2 s
+  # later. Conpty reads on windows-11-arm took more than 2 s (Probes run
+  # 50523523556). The busy line moves, so the step is still busy-at-end.
+  (WATCH=4 && AGENT_SIGNALS_SLOW_READ=2000 && export WATCH AGENT_SIGNALS_SLOW_READ && kitx step "permission-claude@$ran") >"$T/step" 2>&1
+  expect_code "slow read: the step exits 1" 1 $?
+  expect_line "slow read: the step is fail busy-at-end" "^step: permission-claude@$ran fail busy-at-end$" "$T/step"
+  f=$run/$(last_file)
+  expect_line "slow read: the log names 2 screen changes" 'the agent is busy \(the screen changed 2 times\)' "$f"
+
   # test_stale_busy_line: no dialog, and the last screen shows the busy
   # text, but the screen does not change. That is a stale line, as agy
   # 1.5.30 left under conpty on windows-11-arm: the step is ok no-dialog.

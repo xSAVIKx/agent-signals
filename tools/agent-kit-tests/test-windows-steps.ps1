@@ -311,6 +311,18 @@ try {
         # CI log tells why.
         if (-not (Select-String -LiteralPath $f -Pattern '^result: fail busy-at-end$' -Quiet)) { Show-StepLog $f }
 
+        # test_busy_slow_read: each screen read of the busy check starts 2 s
+        # later. Conpty reads on windows-11-arm took more than 2 s (Probes
+        # run 50523523556). The busy line moves, so the step is still
+        # busy-at-end.
+        $env:AGENT_SIGNALS_SLOW_READ = '2000'
+        try { Expect-Kit "${b}: slow read: the step exits 1" 1 'step' "busyend-claude@$b" }
+        finally { Remove-Item Env:\AGENT_SIGNALS_SLOW_READ -ErrorAction SilentlyContinue }
+        Expect-Line "${b}: slow read: the step is fail busy-at-end" "^step: busyend-claude@$b fail busy-at-end$" $out
+        $f = Get-StepFile "*-busyend-claude@$b.txt"
+        Expect-Line "${b}: slow read: the log names 2 screen changes" 'the agent is busy \(the screen changed 2 times\)$' $f
+        if (-not (Select-String -LiteralPath $f -Pattern '^result: fail busy-at-end$' -Quiet)) { Show-StepLog $f }
+
         # test_stale_busy_line: no dialog, and the last screen shows the
         # busy text, but the screen does not change. That is a stale line,
         # as agy 1.5.30 left under conpty on windows-11-arm (Scenarios run
