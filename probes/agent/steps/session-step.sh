@@ -335,26 +335,50 @@ wait_busy() {
   done
 }
 
-# moves SECONDS FILE: true when the screen changes in SECONDS, or when a
-# read of the screen fails or does not end in time (then the old rule
-# stays: busy). A working agent moves its busy line: a spinner or a timer.
-# On 2026-12-14, conpty on windows-11-arm kept a stale "Running
-# command..." line of agy 1.5.30 on a screen that did not change: the
-# agent was done, but the busy regex matched (Scenarios run 49413524250).
-# The time limit holds for all of it: the base read, each sleep and each
-# read get only the time that is left. A new read needs 1 s at least, so
-# the last read does not time out only because little time is left.
+# moves SECONDS FILE: true when the screen changes two times in SECONDS
+# after a base read, or when a read fails two times in a row or does not
+# end in time (then the old rule stays: busy). A working agent moves its
+# busy line: a spinner or a timer. On 2026-12-14, conpty on windows-11-arm
+# kept a stale "Running command..." line of agy 1.5.30 on a screen that
+# did not change: the agent was done, but the busy regex matched (Scenarios
+# run 49413524250). One change is not enough: one read can catch a screen
+# in the middle of a redraw. moves_why gets the reason of a true result.
+# Times:
+#   - A hard limit of SECONDS + 10 s starts before the base read. The base
+#     read, each sleep and each read get only the time to the hard limit.
+#   - The window of SECONDS starts when the base read ends, so that a slow
+#     read (a new pwsh process for each conpty read on Windows) does not
+#     use up the window. At least one read follows the base read.
 # session-step.ps1 (Test-Moves) does the same.
+moves_why=
 moves() {
-  _mend=$(($(kit_ms) + $(clip "$1") * 1000))
-  grab_by $((_mend - $(kit_ms))) "$2.0" || return 0
+  _mhard=$(($(kit_ms) + $(clip $(($1 + 10))) * 1000))
+  moves_why="a screen read failed or did not end in time"
+  grab_two "$2.0" || return 0
+  _mwin=$(($(kit_ms) + $1 * 1000))
+  [ "$_mwin" -le "$_mhard" ] || _mwin=$_mhard
+  _mchanges=0
   while :; do
-    _left=$((_mend - $(kit_ms)))
-    [ "$_left" -ge 1500 ] || return 1
     sleep 0.5
-    grab_by $((_mend - $(kit_ms))) "$2" || return 0
-    cmp -s "$2.0" "$2" || return 0
+    grab_two "$2" || return 0
+    if ! cmp -s "$2.0" "$2"; then
+      _mchanges=$((_mchanges + 1))
+      if [ "$_mchanges" -ge 2 ]; then
+        moves_why="the screen changed 2 times"
+        return 0
+      fi
+      cp "$2" "$2.0"
+    fi
+    [ "$(kit_ms)" -lt "$_mwin" ] || return 1
   done
+}
+
+# grab_two FILE: grab_by with the time to the hard limit of moves, and one
+# more try when the first read fails and 1 s is left.
+grab_two() {
+  grab_by $((_mhard - $(kit_ms))) "$1" && return 0
+  [ $((_mhard - $(kit_ms))) -ge 1000 ] || return 1
+  grab_by $((_mhard - $(kit_ms))) "$1"
 }
 
 # grab_by MS FILE: read the screen into FILE, as "screen" does, but stop the
@@ -816,7 +840,7 @@ case $KIT_KIND in
       if has "${KIT_BUSY_REGEX:-}" "$tmp/s" && moves 5 "$tmp/m"; then
         # The agent still works: a dialog can come later.
         why=busy-at-end
-        say "no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
+        say "no dialog in $WAIT_S s, and the agent is busy ($moves_why). Send: $KIT_ANSWER"
       elif has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
         say "no dialog in $WAIT_S s. A busy line shows, but the screen did not change in 5 s: a stale line. Send: $KIT_ANSWER"
       else
