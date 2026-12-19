@@ -86,7 +86,7 @@ New-Item -ItemType Directory -Path (Join-Path $run 'pids') | Out-Null
 Add-KitManifest $run @('meta', 'kit', (Get-KitVersion))
 Add-KitManifest $run @('meta', 'os', 'windows')
 Add-KitManifest $run @('meta', 'home', $homeMode)
-Add-KitManifest $run @('meta', 'machine', $(if ($env:GITHUB_ACTIONS -eq 'true') { 'runner' } else { 'real' }))
+Add-KitManifest $run @('meta', 'machine', $(if ($env:GITHUB_ACTIONS -eq 'true') { 'ci' } else { 'real' }))
 Add-KitManifest $run @('meta', 'unattended', $unattended)
 Add-KitManifest $run @('meta', 'start', (Get-KitIsoTime))
 foreach ($sa in $skipped) { Add-KitManifest $run @('meta', 'skip_agent', $sa) }

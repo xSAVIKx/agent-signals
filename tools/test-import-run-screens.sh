@@ -66,7 +66,7 @@ check "the group line names the homes and the machines" 'grep -q "with the home 
 # A run with a fixture home on a CI runner.
 run2=$T/agent-signals-run-linux-20261116T110626Z
 mkdir "$run2"
-printf 'meta\tkit\t0.31.0\nmeta\tos\tlinux\nmeta\tos_version\tUbuntu 24.04\nmeta\thome\tfixture\nmeta\tmachine\trunner\n' >"$run2/manifest.tsv"
+printf 'meta\tkit\t0.31.0\nmeta\tos\tlinux\nmeta\tos_version\tUbuntu 24.04\nmeta\thome\tfixture\nmeta\tmachine\tci\n' >"$run2/manifest.tsv"
 cp "$run/01-probe@none.txt" "$run/02-new-chat-claude@tmux.txt" "$run2/"
 out2=$T/out2
 python3 -I "$root/tools/import-run-screens.py" "$out2" "$run2" >"$T/log2"

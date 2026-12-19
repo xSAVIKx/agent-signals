@@ -160,8 +160,8 @@ HOME_TEXT = {
 }
 # The machine of a run ("meta machine" of the manifest). A run of an
 # older kit does not name its machine.
-MACHINE_TEXT = {"real": "real machines", "runner": "CI runners"}
-MACHINE_ONE = {"real": "a real machine", "runner": "a CI runner"}
+MACHINE_TEXT = {"real": "real machines", "ci": "CI runners"}
+MACHINE_ONE = {"real": "a real machine", "ci": "a CI runner"}
 
 
 def home_words(homes):
