@@ -347,7 +347,11 @@ function Wait-Idle([int]$Seconds, [string]$Text) {
     while ($true) {
         if (-not (Test-Alive)) { Stop-Step 'agent-ended' }
         Update-Screen
-        if (-not (Send-Pre) -and (Test-Idle $sc) -and -not ($Text -and (Test-InBox $Text))) { return $true }
+        # After a turn that sent keys, look at the screen again, also after
+        # the time limit, as in session-step.sh. Send-Pre sends each pair 3
+        # times at most, so the wait still ends.
+        if (Send-Pre) { Start-Sleep -Milliseconds 500; continue }
+        if ((Test-Idle $sc) -and -not ($Text -and (Test-InBox $Text))) { return $true }
         if ((Get-Date) -ge $end) { return $false }
         Start-Sleep -Milliseconds 500
     }

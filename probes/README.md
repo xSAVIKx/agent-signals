@@ -252,7 +252,9 @@ the trace, or read the home list of `trace.json` with care.
 The file check watches the work root first, then the homes. With a real
 home, the hidden folders of the home get their watches before the other
 folders. The watcher has 8192 watches, and keeps one eighth of them for
-the folders that come during the step. When a large home uses all the
+the folders that come during the step. A new folder in `/tmp` cannot use
+the last half of this eighth. So the folders of other programs in `/tmp`
+cannot use all the watches that the new work folder needs. When a large home uses all the
 other watches, `meta.files_limit` is `true`, and some folders of the home
 have no watch.
 
