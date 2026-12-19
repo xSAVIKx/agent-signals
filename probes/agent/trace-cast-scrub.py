@@ -42,9 +42,36 @@ scrub the decoded text of each event, and encodes the result again:
       link) stays. Each other control character, and the end of such a
       sequence, becomes a line feed, so two lines do not join.
    b. The screen. A small terminal model plays the "o" events and reads
-      each changed screen line after each event. It knows the cursor
-      moves, the erase sequences, the scroll region, and the insert and
-      delete sequences. It does not know the character sets or the modes.
+      each changed screen line after each event, and after each resize.
+      The sequences of the model:
+      - Modelled CSI: CUU A, CUD B, CUF C, CUB D, CNL E, CPL F, CHA G,
+        CUP H, CHT I, ED J, EL K, IL L, DL M, DCH P, SU S, SD T, ECH X,
+        CBT Z, HPA `, HPR a, REP b, VPA d, VPR e, HVP f, HPB j, VPB k,
+        DECSTBM r, SCOSC s, SCORC u, DECSED ? J and DECSEL ? K (as ED
+        and EL). Modes: LNM 20; private 7 (auto wrap), 47, 1047, 1049
+        (alternate screen), 1048 (saved cursor).
+      - Modelled ESC: ESC 7, ESC 8, IND ESC D, NEL ESC E, RI ESC M,
+        RIS ESC c. The C0 controls BS, HT, LF, VT, FF and CR.
+      - Ignored, because they do not move a cell or the cursor: SGR m,
+        DA c, MC i, DSR n, DECLL q, DECREQTPARM x, CPR R, XTWINOPS t
+        other than 4 and 8, SD T with more than one number (mouse
+        tracking), the sequences with a < = > or ? prefix other than the
+        ones above (keyboard modes, queries), the other private modes,
+        the reset of a mode other than LNM, the set of mode 2 or 12,
+        DECSCUSR " q", DECRQM "$p", DECSCA '"q', the bell volumes
+        " t" and " u", the character sets, and the other ESC sequences.
+      - Refused: IRM 4 h and each other set of a mode that is not
+        listed above; the private modes DECCOLM 3 (set or reset),
+        DECOM 6, reverse wrap 45 and 1045, and DECLRMM 69 (set);
+        XTWINOPS 4 t and 8 t; each other CSI final byte (for example
+        TBC g, CTC W, SIMD ^); each other CSI with intermediate bytes
+        (for example SL " @", SR " A", DECIC "'}", DECDC "'~", DECFRA
+        "$x", DECCRA "$v", DECSTR "!p"); a CSI with parameters that the
+        model cannot read; HTS ESC H, DECBI ESC 6, DECFI ESC 9; and a C1
+        control character (U+0080 to U+009F).
+      A refusal names the sequence (not the text of the cast). The model
+      does not know the character sets: a terminal can show a different
+      glyph, but it does not move a cell.
    A root counts only when no letter, digit, ".", "_" or "-" comes just
    after it, and no path character comes just before it. A root of 4
    characters or fewer is not checked. A Windows drive root (a drive
@@ -150,6 +177,21 @@ SEQ_RE = re.compile(
     "|[\x00-\x1f\x7f]"
 )
 NAME_CH = re.compile(r"[A-Za-z0-9._-]")
+# The parts of a CSI sequence: a private prefix, the numbers, and the
+# intermediate bytes.
+CSI_PARTS = re.compile(r"([<=>?]?)([0-9:;]*)([ -/]*)")
+# The final bytes that do not change a cell or the cursor: DA, MC, SGR,
+# DSR, DECLL, DECREQTPARM, and CPR.
+CSI_HARMLESS = "cimnqxR"
+# The sequences with intermediate bytes that do not change a cell or the
+# cursor: DECSCUSR, DECRQM, DECSCA, and the bell volumes.
+CSI_INTER_OK = (" q", "$p", "?$p", "\"q", " t", " u")
+# The private modes that the model does not model and that move cells:
+# DECOM 6, reverse wrap 45 and 1045, DECLRMM 69. DECCOLM 3 is refused
+# when set and when reset.
+PRIVATE_REFUSE = (6, 45, 69, 1045)
+# The C1 control characters.
+C1_RE = re.compile("[\x80-\x9f]")
 # A character that can be in a path: a root that comes just after one is
 # a part of a longer path, not the root.
 PATH_CH = re.compile(r"[A-Za-z0-9._~/\\-]")
@@ -281,11 +323,11 @@ class Screen:
     The alternate screen (47, 1047, 1049) starts clear, and the main
     screen comes back when it ends.
 
-    It is not a full terminal emulator. Its limits: no character sets, no
-    modes (origin, insert, auto wrap off), no scrollback, no tab stops
-    other than each 8 columns, and the width of a character from
-    unicodedata only (no emoji sequences). A path that wraps over two
-    screen lines is not joined."""
+    It is not a full terminal emulator. The module comment lists the
+    sequences that it models, ignores and refuses. Its other limits: no
+    character sets, no scrollback, tab stops only at each 8 columns, and
+    the width of a character from unicodedata only (no emoji sequences).
+    A path that wraps over two screen lines is not joined."""
 
     def __init__(self, cols, rows):
         self.cols = min(max(1, cols), 1000)
@@ -300,7 +342,17 @@ class Screen:
         # overflow: an open CSI sequence or charset choice was longer
         # than PENDING_MAX. The check then refuses the cast.
         self.overflow = False
+        # unsupported: the first control sequence that the model does not
+        # model and that can move, shift, insert or delete cells. The
+        # check then refuses the cast.
+        self.unsupported = ""
         self.reset()
+
+    def refuse(self, what):
+        """Mark the cast as one that the model cannot read: WHAT names
+        the sequence (no text of the cast)."""
+        if not self.unsupported:
+            self.unsupported = what
 
     def resize(self, cols, rows):
         """A new size. The text of the screen and of the kept main
@@ -327,6 +379,11 @@ class Screen:
         self.top, self.bot = 0, self.rows - 1
         self.saved = (0, 0)
         self.main = None
+        # The modes that the model knows: auto wrap (?7), the new line
+        # mode (20), and the last printed character for REP.
+        self.autowrap = True
+        self.lnm = False
+        self.last = ""
         self.dirty = set(range(self.rows))
 
     def clamp(self):
@@ -357,11 +414,16 @@ class Screen:
             if unicodedata.east_asian_width(ch) in ("W", "F"):
                 w = 2
         if self.x + w > self.cols:
-            self.x = 0
-            self.lf()
+            if self.autowrap:
+                self.x = 0
+                self.lf()
+            else:
+                # No auto wrap: the character goes on the last cells.
+                self.x = max(self.cols - w, 0)
         row = self.grid[self.y]
         self.clear_partners(row, self.x, self.x + w)
         row[self.x] = ch
+        self.last = ch
         if w == 2 and self.x + 1 < self.cols:
             row[self.x + 1] = ""
         self.dirty.add(self.y)
@@ -382,39 +444,71 @@ class Screen:
         self.dirty.add(y)
 
     def csi(self, params, final):
-        # A switch to or from the alternate screen. The model keeps the main
-        # screen and gives it back at the end of the alternate screen.
-        if params[:1] == "?" and final in "hl":
-            ms = params[1:].split(";")
-            if any(m in ("47", "1047", "1049") for m in ms):
-                if final == "h" and self.main is None:
-                    self.main = ([r[:] for r in self.grid], self.x, self.y)
-                    for y in range(self.rows):
-                        self.erase(y, 0, self.cols)
-                elif final == "l" and self.main is not None:
-                    grid, x, y = self.main
-                    self.main = None
-                    self.grid = grid
-                    if "1049" in ms:
-                        self.x, self.y = x, y
-                    self.clamp()
-                    self.dirty.update(range(self.rows))
+        what = "CSI " + params + final
+        m = CSI_PARTS.fullmatch(params)
+        if not m:
+            self.refuse(what)
             return
-        if params[:1] in ("?", ">", "<", "="):
+        prefix, body, inter = m.groups()
+        if inter:
+            if prefix + inter + final not in CSI_INTER_OK and inter + final not in CSI_INTER_OK:
+                self.refuse(what)
             return
         nums = []
-        for p in params.split(";"):
+        for p in body.split(";"):
             try:
                 nums.append(int(p.split(":")[0]) if p else 0)
             except ValueError:
                 nums.append(0)
+        if prefix == "?" and final in "hl":
+            self.private_modes(nums, final == "h", what)
+            return
+        if prefix == "?" and final in "JK":
+            # DECSED and DECSEL: the model erases as ED and EL.
+            prefix = ""
+        if prefix:
+            # Other sequences with < = > ?: keyboard modes, queries.
+            return
 
         def arg(i, d=1):
             v = nums[i] if i < len(nums) else 0
             return min(v, 10000) if v else d
 
         mode = nums[0] if nums else 0
-        if final in "Hf":
+        if final in "hl":
+            for md in nums:
+                if md == 20:
+                    self.lnm = final == "h"
+                elif final == "h" and md not in (2, 12):
+                    # 4 is IRM, the insert mode.
+                    self.refuse(what)
+            return
+        if final in CSI_HARMLESS:
+            return
+        if final == "t":
+            # XTWINOPS 4 and 8 change the size of the window.
+            if mode in (4, 8):
+                self.refuse(what)
+            return
+        if final == "T" and len(nums) > 1:
+            # Mouse highlight tracking, not SD.
+            return
+        if final == "b":
+            if self.last:
+                self.write(self.last * min(arg(0), self.cols * self.rows))
+            return
+        if final in "IZ":
+            for _ in range(min(arg(0), self.cols)):
+                if final == "I":
+                    self.x = min((self.x // 8 + 1) * 8, self.cols - 1)
+                else:
+                    self.x = max((min(self.x, self.cols - 1) - 1) // 8 * 8, 0)
+            return
+        if final == "j":
+            self.x = min(self.x, self.cols - 1) - arg(0)
+        elif final == "k":
+            self.y -= arg(0)
+        elif final in "Hf":
             self.y, self.x = arg(0) - 1, arg(1) - 1
         elif final == "A":
             self.y -= arg(0)
@@ -488,8 +582,43 @@ class Screen:
         elif final == "u":
             self.x, self.y = self.saved
         else:
+            # Each other final byte: TBC g, CTC W, SIMD ^, the ECMA-48
+            # sequences that xterm does not know, and the unknown ones.
+            self.refuse(what)
             return
         self.clamp()
+
+    def private_modes(self, ms, on, what):
+        """CSI ? Pm h (ON) or l."""
+        for md in ms:
+            if md in (47, 1047, 1049):
+                self.alt_screen(on, md == 1049)
+            elif md == 7:
+                self.autowrap = on
+            elif md == 1048:
+                if on:
+                    self.saved = (self.x, self.y)
+                else:
+                    self.x, self.y = self.saved
+                    self.clamp()
+            elif md == 3 or (on and md in PRIVATE_REFUSE):
+                self.refuse(what)
+
+    def alt_screen(self, on, cursor):
+        """The alternate screen. The model keeps the main screen and gives
+        it back at the end of the alternate screen."""
+        if on and self.main is None:
+            self.main = ([r[:] for r in self.grid], self.x, self.y)
+            for y in range(self.rows):
+                self.erase(y, 0, self.cols)
+        elif not on and self.main is not None:
+            grid, x, y = self.main
+            self.main = None
+            self.grid = grid
+            if cursor:
+                self.x, self.y = x, y
+            self.clamp()
+            self.dirty.update(range(self.rows))
 
     def control(self, seq):
         c = seq[0]
@@ -498,6 +627,8 @@ class Screen:
                 self.x = 0
             elif c in "\n\x0b\x0c":
                 self.lf()
+                if self.lnm:
+                    self.x = 0
             elif c == "\b":
                 self.x = max(min(self.x, self.cols - 1) - 1, 0)
             elif c == "\t":
@@ -521,16 +652,21 @@ class Screen:
                 self.y = max(self.y - 1, 0)
         elif seq == "\x1bc":
             self.reset()
+        elif seq in ("\x1bH", "\x1b6", "\x1b9"):
+            # HTS (a tab stop), DECBI and DECFI (back and forward index,
+            # which can shift the columns).
+            self.refuse("ESC " + seq[1])
 
     def write(self, run):
         """Put RUN, a text with no control character. A run of narrow
         characters goes in as slices."""
         if not run:
             return
-        if max(run) >= "\u0300":
+        if max(run) >= "\u0300" or not self.autowrap:
             for ch in run:
                 self.put(ch)
             return
+        self.last = run[-1]
         i = 0
         while i < len(run):
             if self.x >= self.cols:
@@ -556,6 +692,10 @@ class Screen:
             self.in_string = ""
             self.str_esc = False
         text, self.pending = split_pending(self.pending + text)
+        if C1_RE.search(text):
+            # A terminal can read U+0080..U+009F as C1 controls (U+009B
+            # is CSI). The model does not.
+            self.refuse("a C1 control character")
         if len(self.pending) > PENDING_MAX:
             if self.pending[1:2] in ("]", "P", "X", "^", "_"):
                 self.in_string = self.pending[1]
@@ -578,6 +718,9 @@ class Screen:
 
 # The kind of a refusal for an open sequence that the model cannot hold.
 OVERFLOW = "overflow"
+# The start of the kind of a refusal for a sequence that the model does
+# not model.
+UNSUPPORTED = "unsupported: "
 
 
 def leak_check(header, rows, roots):
@@ -664,6 +807,8 @@ def leak_check(header, rows, roots):
             scr.feed(ev[2])
             if scr.overflow:
                 return OVERFLOW, n
+            if scr.unsupported:
+                return UNSUPPORTED + scr.unsupported, n
         else:
             continue
         # The changed lines, after an output event or a resize (a resize
@@ -759,6 +904,14 @@ def main():
         header = {}
     rows = [(i + 1, ev) for i, (ev, _n) in enumerate(plan) if ev is not None]
     hit = leak_check(header, rows, leak_roots())
+    if hit and hit[0].startswith(UNSUPPORTED):
+        print(
+            "trace-cast-scrub: the cast has a control sequence that the check"
+            " does not model (%s, line %d). No output file."
+            % (hit[0][len(UNSUPPORTED):].replace("\x1b", "ESC"), hit[1]),
+            file=sys.stderr,
+        )
+        return 1
     if hit and hit[0] == OVERFLOW:
         print(
             "trace-cast-scrub: an open escape sequence is longer than %d"

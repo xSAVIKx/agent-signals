@@ -754,6 +754,94 @@ C:\Windows\Straße
   expect_code "leak check: $name" "$want" $?
 done
 
+# The sequences of the terminal model (the module comment of
+# trace-cast-scrub.py lists them). The home is /var/lib/private and the
+# extra root is /var/lib/committee. Each case has a WANT:
+#   refuse  the model does not model the sequence: the cast is refused,
+#   model   the model moves the cells, and only the screen shows a root,
+#   pass    the sequences do not move a cell, and the cast passes.
+# A "Z" on line 6 keeps the two parts of a root apart in check (a).
+python3 -I -c '
+import json, sys
+E = "\u001b"
+C = E + "["
+h = {"version": 2, "width": 40, "height": 6, "timestamp": 1700000000}
+cases = {
+    # The case of the review: IRM inserts "/var/lib/" before "private".
+    "refuse-irm": ["private", C + "1;1H" + C + "4h/var/lib/" + C + "4l"],
+    "refuse-mode-set": ["a" + C + "3h"],
+    "refuse-decom": ["a" + C + "?6h"],
+    "refuse-declrmm": ["a" + C + "?69h"],
+    "refuse-deccolm-set": ["a" + C + "?3h"],
+    "refuse-deccolm-reset": ["a" + C + "?3l"],
+    "refuse-revwrap": ["a" + C + "?45h"],
+    "refuse-revwrap-ext": ["a" + C + "?1045h"],
+    "refuse-winops-8": ["a" + C + "8;24;80t"],
+    "refuse-winops-4": ["a" + C + "4;400;600t"],
+    "refuse-tbc": ["a" + C + "3g"],
+    "refuse-ctc": ["a" + C + "2W"],
+    "refuse-simd": ["a" + C + "1^"],
+    "refuse-unknown-final": ["a" + C + "1N"],
+    "refuse-sl": ["a" + C + "1 @"],
+    "refuse-sr": ["a" + C + "1 A"],
+    "refuse-decic": ["a" + C + "1\u0027}"],
+    "refuse-decdc": ["a" + C + "1\u0027~"],
+    "refuse-decfra": ["a" + C + "69;1;1;1;5$x"],
+    "refuse-deccra": ["a" + C + "1;1;1;1;1;2;1;1$v"],
+    "refuse-decstr": ["a" + C + "!p"],
+    "refuse-bad-params": ["a" + C + "1;?2h"],
+    "refuse-hts": ["a" + E + "H"],
+    "refuse-decbi": ["a" + E + "6"],
+    "refuse-decfi": ["a" + E + "9"],
+    "refuse-c1": ["a\u009b1mb"],
+    "model-ich": [C + "1;1H/var/lib/rivate", C + "1;10H" + C + "1@p"],
+    "model-dch": [C + "1;1H/var/lib/pXrivate", C + "1;11H" + C + "1P"],
+    "model-ech": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "1X"],
+    "model-il": [C + "1;1H/var/lib/", C + "1;1H" + C + "1L" + C + "6;1HZ" + C + "2;10Hprivate"],
+    "model-dl": [C + "2;1H/var/lib/", C + "1;1H" + C + "1M" + C + "6;1HZ" + C + "1;10Hprivate"],
+    "model-su": [C + "2;1H/var/lib/", C + "1S" + C + "6;1HZ" + C + "1;10Hprivate"],
+    "model-sd": [C + "1;1H/var/lib/", C + "1T" + C + "6;1HZ" + C + "2;10Hprivate"],
+    "model-region": [C + "3;1H/var/lib/", C + "2;4r" + C + "4;1H\n" + C + "6;1HZ" + C + "2;10Hprivate"],
+    "model-rep": [C + "1;1H/var/lib/com" + C + "bitte" + C + "b"],
+    "model-cht": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "1;1H" + C + "I/private"],
+    "model-cbt": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "1;12H" + C + "Z/private"],
+    "model-hpb": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "1;20H" + C + "11j/private"],
+    "model-vpb": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "3;9H" + C + "2k/private"],
+    "model-lnm": [C + "2;1H/var/lib/" + C + "20h" + C + "6;1HZ" + C + "1;5H\n" + C + "9Cprivate"],
+    # No auto wrap: "X" goes on the last column, and "e" replaces it.
+    "model-autowrap-off": [C + "?7l" + C + "1;25H/var/lib/privatX", "e"],
+    "model-1048": [C + "1;1H/var/lib/" + C + "?1048h" + C + "6;1HZ" + C + "?1048lprivate"],
+    "model-decsel": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "?0K"],
+    "pass-harmless": [
+        C + "1mhi" + C + "0m" + C + "?25l" + C + "?2004h" + C + "?2026h" + C + "2 q" + C + ">1u"
+        + C + "22;0t" + C + "6n" + C + "c" + C + "?2026$p" + C + "4l" + C + "12h" + C + "?1h" + C + "?25h"
+        + E + "(B" + E + "7" + E + "8 ok\r\n"
+    ],
+}
+for name, texts in cases.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        f.write(json.dumps(h) + "\n")
+        for i, t in enumerate(texts):
+            f.write(json.dumps([0.1 * (i + 1), "o", t], ensure_ascii=False) + "\n")
+    print(name)
+' "$T" >"$T/seq-cases"
+while read -r name; do
+  (SCRUB_HOME=/var/lib/private SCRUB_EXTRA=/var/lib/committee && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  code=$?
+  case $name in
+    refuse-*)
+      expect_code "sequence: $name is refused" 1 "$code"
+      expect_line "sequence: $name names the sequence" '^trace-cast-scrub: the cast has a control sequence that the check does not model' "$T/$name.log"
+      ;;
+    model-*)
+      expect_code "sequence: $name shows the root" 1 "$code"
+      expect_line "sequence: $name is a root on the screen" 'is in the cast after the scrub' "$T/$name.log"
+      ;;
+    pass-*) expect_code "sequence: $name passes" 0 "$code" ;;
+  esac
+done <"$T/seq-cases"
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1
