@@ -393,25 +393,30 @@ function Wait-Busy([string]$Re, [int]$Seconds) {
     }
 }
 # Test-Moves SECONDS: true when the screen changes in SECONDS, or when a
-# read of the screen fails. A working
-# agent moves its busy line: a spinner or a timer. On 2026-12-14, conpty on
-# windows-11-arm kept a stale "Running command..." line of agy 1.5.30 on a
-# screen that did not change: the agent was done, but the busy regex
-# matched (Scenarios run 49413524250). As in session-step.sh, the base is
-# a new read of the screen, and a failed or empty read gives true (the old
-# rule: busy). $sc does not change.
-function Read-MovesScreen {
-    $r = Invoke-Session @('screen', $name) (Get-Clip 30)
+# read of the screen fails, is empty or does not end in time (then the old
+# rule stays: busy). A working agent moves its busy line: a spinner or a
+# timer. On 2026-12-14, conpty on windows-11-arm kept a stale "Running
+# command..." line of agy 1.5.30 on a screen that did not change: the
+# agent was done, but the busy regex matched (Scenarios run 49413524250).
+# The base is a new read of the screen. The time limit holds for all of
+# it: the base read, each sleep and each read get only the time that is
+# left. A new read needs 1 s at least, so the last read does not time out
+# only because little time is left. $sc does not change.
+# session-step.sh (moves) does the same.
+function Read-MovesScreen([datetime]$End) {
+    $left = [int][math]::Floor(($End - (Get-Date)).TotalSeconds)
+    if ($left -lt 1) { return $null }
+    $r = Invoke-Session @('screen', $name) $left
     if ($r.Code -ne 0 -or -not $r.Out) { return $null }
     return [string]$r.Out
 }
 function Test-Moves([int]$Seconds) {
-    $first = Read-MovesScreen
-    if ($null -eq $first) { return $true }
     $end = (Get-Date).AddSeconds((Get-Clip $Seconds))
-    while ((Get-Date) -lt $end) {
+    $first = Read-MovesScreen $end
+    if ($null -eq $first) { return $true }
+    while ((($end - (Get-Date)).TotalMilliseconds) -ge 1500) {
         Start-Sleep -Milliseconds 500
-        $now = Read-MovesScreen
+        $now = Read-MovesScreen $end
         if ($null -eq $now -or $now -cne $first) { return $true }
     }
     return $false

@@ -336,20 +336,43 @@ wait_busy() {
 }
 
 # moves SECONDS FILE: true when the screen changes in SECONDS, or when a
-# read of the screen fails (then the old rule stays: busy). A working agent
-# moves its busy line: a spinner or a timer. On 2026-12-14, conpty on
-# windows-11-arm kept a stale "Running command..." line of agy 1.5.30 on a
-# screen that did not change: the agent was done, but the busy regex
-# matched (Scenarios run 49413524250).
+# read of the screen fails or does not end in time (then the old rule
+# stays: busy). A working agent moves its busy line: a spinner or a timer.
+# On 2026-12-14, conpty on windows-11-arm kept a stale "Running
+# command..." line of agy 1.5.30 on a screen that did not change: the
+# agent was done, but the busy regex matched (Scenarios run 49413524250).
+# The time limit holds for all of it: the base read, each sleep and each
+# read get only the time that is left. A new read needs 1 s at least, so
+# the last read does not time out only because little time is left.
+# session-step.ps1 (Test-Moves) does the same.
 moves() {
-  screen "$2.0" || return 0
-  _end=$(($(date +%s) + $(clip "$1")))
-  while [ "$(date +%s)" -lt "$_end" ]; do
+  _mend=$(($(kit_ms) + $(clip "$1") * 1000))
+  grab_by $((_mend - $(kit_ms))) "$2.0" || return 0
+  while :; do
+    _left=$((_mend - $(kit_ms)))
+    [ "$_left" -ge 1500 ] || return 1
     sleep 0.5
-    screen "$2" || return 0
+    grab_by $((_mend - $(kit_ms))) "$2" || return 0
     cmp -s "$2.0" "$2" || return 0
   done
-  return 1
+}
+
+# grab_by MS FILE: read the screen into FILE, as "screen" does, but stop the
+# read after MS ms. It fails when the read fails, gives an empty screen, or
+# does not end in time. It stops each process of a read that it ends.
+grab_by() {
+  ses screen "$sess" >"$2" 2>/dev/null &
+  _gp=$!
+  _gend=$(($(kit_ms) + $1))
+  while kill -0 "$_gp" 2>/dev/null; do
+    if [ "$(kit_ms)" -ge "$_gend" ]; then
+      for _k in $(kit_pid_tree "$_gp"); do kill "$_k" 2>/dev/null; done
+      wait "$_gp" 2>/dev/null
+      return 1
+    fi
+    sleep 0.1
+  done
+  wait "$_gp" && [ -s "$2" ]
 }
 
 # start_session [ARGS]: start the session with the agent command and ARGS.
