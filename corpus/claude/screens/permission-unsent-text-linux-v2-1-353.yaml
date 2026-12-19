@@ -1,0 +1,19 @@
+schema: 1
+agent: claude
+agent_version: 2.1.353
+measured: 2026-12-19
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: measured-edited
+edits:
+  - the kit scrubbed the paths (the work folder, and in option 2 the folder that holds it, to /work/example)
+  - the kit removed the blank lines at the end; they were added back to 40 lines
+description: >-
+  The shell command dialog of Claude Code 2.1.353 while the box holds text that is not sent. The dialog
+  draws above the box with no selection mark on an option. Its footer is "Send or clear your message to
+  answer · ctrl+s to stash". The box under it holds the text. The footer line of the box has no
+  "esc to interrupt". A PreToolUse hook held the turn busy for 5 s, and the kit typed the text in that
+  time. The screen is from the kit step unsent-claude-manual@tmux (kit of this branch, home fixture, Linux Debian 13, x64), with the fake model of the kit (probes/agent/fake-model.py). No real model ran.
+expect:
+  state: PERMISSION
+facts: [4, 74, 108]

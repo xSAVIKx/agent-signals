@@ -1,0 +1,16 @@
+schema: 1
+agent: claude
+agent_version: 2.1.353
+measured: 2026-12-19
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: measured-edited
+edits:
+  - the kit scrubbed the path of the work folder to /work/example
+  - the kit removed the blank lines at the end; they were added back to 40 lines
+description: >-
+  The busy screen of Claude Code 2.1.353 with the built-in mod "Spinner verbs" on (the default). The
+  spinner line has a spinner word ("Warping…"). The footer has "esc to interrupt". The screen is from the kit step interrupt-claude@tmux (kit of this branch, home fixture, Linux Debian 13, x64), with the fake model of the kit (probes/agent/fake-model.py). No real model ran.
+expect:
+  state: BUSY
+facts: [109]
