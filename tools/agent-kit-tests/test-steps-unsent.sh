@@ -49,6 +49,12 @@ case $(cat "$T/order") in
   *) fail "the screens are in the order of the stages" "$(cat "$T/order")" ;;
 esac
 expect_no_line "the prompt of the stub holds no @UNSENT@" '@UNSENT@' "$f"
+# The log names the keys in the order that the step sends them.
+sed -n '/^################ log$/,$p' "$f" | grep -E 'send Enter for the unsent text|send: Escape' | tr '\n' '|' >"$T/logorder"
+case $(cat "$T/logorder") in
+  *"send Enter for the unsent text|"*"send: Escape|") pass "the log names the Enter before the answer" ;;
+  *) fail "the log names the Enter before the answer" "$(cat "$T/logorder")" ;;
+esac
 
 # The keys of the stub: the prompt ends with "." and Enter, then the
 # unsent text comes, then Enter, then Escape. The stub logs one line for

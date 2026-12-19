@@ -788,16 +788,16 @@ case $KIT_KIND in
       say "the dialog shows. Hold it for $HOLD_S s"
       sleep "$(clip "$HOLD_S")"
       alive || stop_now agent-ended
-      say "send: $KIT_ANSWER"
+      sent="send: $KIT_ANSWER"
     else
       save last "$tmp/s"
       why=no-dialog
       if has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
         # The agent still works: a dialog can come later.
         why=busy-at-end
-        say "no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
+        sent="no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
       else
-        say "no dialog in $WAIT_S s. Send: $KIT_ANSWER"
+        sent="no dialog in $WAIT_S s. Send: $KIT_ANSWER"
       fi
     fi
     if [ -n "$unsent" ]; then
@@ -807,6 +807,9 @@ case $KIT_KIND in
       screen "$tmp/s" || stop_now screen-failed
       save "after Enter" "$tmp/s"
     fi
+    # The log line of the answer comes after the Enter of the unsent text,
+    # in the order of the keys.
+    say "$sent"
     keys_answer "${KIT_ANSWER:-}"
     sleep 1
     wait_idle "$AFTER_S" "$tmp/s"
