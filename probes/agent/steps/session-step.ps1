@@ -41,9 +41,13 @@
 #        send-failed, session-start, no-watch, watch-exit-N, watch-timeout,
 #        no-guided
 #   fail busy-at-end       permission only: no dialog in the time limit,
-#                          but the last screen matches busy_regex. The
-#                          agent still works, so the step does not know if
-#                          a dialog comes. The file keeps the last screen.
+#                          but the last screen matches busy_regex, and the
+#                          screen changes in the next 5 s (a spinner or a
+#                          timer). The agent still works, so the step does
+#                          not know if a dialog comes. The file keeps the
+#                          last screen. A busy line on a screen that does
+#                          not change is a stale line: the result is then
+#                          ok no-dialog.
 #   fail agent-error       a screen of the step shows an error of the agent:
 #                          a key that is not valid, a login request, a
 #                          usage limit or an API error. The log names the
@@ -392,6 +396,60 @@ function Wait-Busy([string]$Re, [int]$Seconds) {
         Start-Sleep -Milliseconds 500
     }
 }
+# Test-Moves SECONDS: true when the screen changes two times in SECONDS
+# after a base read, or when a read fails two times in a row, is empty or
+# does not end in time (then the old rule stays: busy). A working agent
+# moves its busy line: a spinner or a timer. On 2026-12-14, conpty on
+# windows-11-arm kept a stale "Running command..." line of agy 1.5.30 on a
+# screen that did not change: the agent was done, but the busy regex
+# matched (Scenarios run 49413524250). One change is not enough: one read
+# can catch a screen in the middle of a redraw. $script:movesWhy gets the
+# reason of a true result.
+# Times:
+#   - A hard limit of SECONDS + 10 s starts before the base read. The base
+#     read, each sleep and each read get only the time to the hard limit.
+#   - The window of SECONDS starts when the base read ends, so that a slow
+#     read (each read starts a new pwsh process) does not use up the
+#     window. A change counts only when its read ends before the end of
+#     the window.
+# $sc does not change. session-step.sh (moves) does the same.
+$script:movesWhy = ''
+function Read-MovesOnce([datetime]$Hard) {
+    $left = [int][math]::Floor(($Hard - (Get-Date)).TotalSeconds)
+    if ($left -lt 1) { return $null }
+    $r = Invoke-Session @('screen', $name) $left
+    if ($r.Code -ne 0 -or -not $r.Out) { return $null }
+    return [string]$r.Out
+}
+# Read-MovesScreen HARD: Read-MovesOnce, and one more try when the first
+# read fails and 1 s is left.
+function Read-MovesScreen([datetime]$Hard) {
+    $s = Read-MovesOnce $Hard
+    if ($null -ne $s) { return $s }
+    return (Read-MovesOnce $Hard)
+}
+function Test-Moves([int]$Seconds) {
+    $script:movesWhy = 'a screen read failed or did not end in time'
+    $hard = (Get-Date).AddSeconds((Get-Clip ($Seconds + 10)))
+    $last = Read-MovesScreen $hard
+    if ($null -eq $last) { return $true }
+    $window = (Get-Date).AddSeconds($Seconds)
+    if ($window -gt $hard) { $window = $hard }
+    $changes = 0
+    while ($true) {
+        Start-Sleep -Milliseconds 500
+        $now = Read-MovesScreen $hard
+        if ($null -eq $now) { return $true }
+        # A read that ends after the window does not count: its change can
+        # come after the window.
+        if ((Get-Date) -ge $window) { return $false }
+        if ($now -cne $last) {
+            $changes++
+            if ($changes -ge 2) { $script:movesWhy = 'the screen changed 2 times'; return $true }
+            $last = $now
+        }
+    }
+}
 # Test-NoRecords TEXT: true when the guided file shows no changed file
 # (section 1) and no record (section 3).
 function Test-NoRecords([string]$Text) {
@@ -493,10 +551,12 @@ try {
             } else {
                 $reason = 'no-dialog'
                 Add-Screen 'last' $sc
-                if (Test-Line $sc $busyRe) {
+                if ((Test-Line $sc $busyRe) -and (Test-Moves 5)) {
                     # The agent still works: a dialog can come later.
                     $reason = 'busy-at-end'
-                    Add-Log 'no dialog in the time limit, and the agent is busy'
+                    Add-Log "no dialog in the time limit, and the agent is busy ($($script:movesWhy))"
+                } elseif (Test-Line $sc $busyRe) {
+                    Add-Log 'no dialog in the time limit. A busy line shows, but the screen did not change in 5 s: a stale line'
                 } else {
                     Add-Log 'no dialog in the time limit'
                 }
