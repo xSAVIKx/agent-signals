@@ -1,0 +1,17 @@
+schema: 1
+agent: claude
+agent_version: 2.1.353
+measured: 2026-12-19
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: measured-edited
+edits:
+  - the kit scrubbed the paths (the work folder, and in option 2 the folder that holds it, to /work/example)
+  - the kit removed the blank lines at the end; they were added back to 40 lines
+description: >-
+  The screen 2 s after Enter sent the text of the screen permission-unsent-text-linux-v2-1-353. The text
+  shows as a queued message above the dialog. The dialog has the selection mark on option 1 and the
+  footer "tab to amend · esc to cancel". The box is not on the screen. The screen is from the kit step unsent-claude-manual@tmux (kit of this branch, home fixture, Linux Debian 13, x64), with the fake model of the kit (probes/agent/fake-model.py). No real model ran.
+expect:
+  state: PERMISSION
+facts: [108]

@@ -1,0 +1,18 @@
+schema: 1
+agent: claude
+agent_version: 2.1.353
+measured: 2026-12-19
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: measured-edited
+edits:
+  - the kit scrubbed the path of the work folder to /work/example
+  - the kit removed the blank lines at the end; they were added back to 40 lines
+description: >-
+  The file write dialog of Claude Code 2.1.353 for agent-signals-write.txt, in the mode manual. It has
+  three options, as on 2.1.330. The footer is "tab to amend · esc to cancel". The screen is from the kit step write-claude-manual@tmux (kit of this branch, home fixture, Linux Debian 13, x64), with the fake model of the kit (probes/agent/fake-model.py). No real model ran.
+expect:
+  state: PERMISSION
+  dialog: permission
+  question: "Do you want to create agent-signals-write.txt?"
+facts: [107]
