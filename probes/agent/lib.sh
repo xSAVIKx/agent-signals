@@ -561,7 +561,7 @@ kit_json() {
       if (end == "") end = run["start"]
       printf "{\n"
       printf "  \"kit\": %s,\n  \"os\": %s,\n  \"os_version\": %s,\n  \"cpu\": %s,\n", s(run["kit"]), s(run["os"]), s(run["os_version"]), s(run["cpu"])
-      printf "  \"home\": %s,\n  \"orchestrator\": %s,\n  \"start\": %s,\n  \"end\": %s,\n", s(run["home"]), s(run["orchestrator"]), s(run["start"]), s(end)
+      printf "  \"home\": %s,\n  \"machine\": %s,\n  \"orchestrator\": %s,\n  \"start\": %s,\n  \"end\": %s,\n", s(run["home"]), s(run["machine"]), s(run["orchestrator"]), s(run["start"]), s(end)
       printf "  \"unattended\": %s,\n", (run["unattended"] == "yes" ? "true" : "false")
       if ("awake" in run) printf "  \"awake\": %s,\n", s(run["awake"])
       printf "  \"skip_agents\": [%s],\n", skipped
