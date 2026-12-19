@@ -392,22 +392,29 @@ function Wait-Busy([string]$Re, [int]$Seconds) {
         Start-Sleep -Milliseconds 500
     }
 }
-# Test-Moves SECONDS: true when the screen changes in SECONDS. A working
+# Test-Moves SECONDS: true when the screen changes in SECONDS, or when a
+# read of the screen fails. A working
 # agent moves its busy line: a spinner or a timer. On 2026-12-14, conpty on
 # windows-11-arm kept a stale "Running command..." line of agy 1.5.30 on a
 # screen that did not change: the agent was done, but the busy regex
-# matched (Scenarios run 49413524250). $sc keeps the first screen.
+# matched (Scenarios run 49413524250). As in session-step.sh, the base is
+# a new read of the screen, and a failed or empty read gives true (the old
+# rule: busy). $sc does not change.
+function Read-MovesScreen {
+    $r = Invoke-Session @('screen', $name) (Get-Clip 30)
+    if ($r.Code -ne 0 -or -not $r.Out) { return $null }
+    return [string]$r.Out
+}
 function Test-Moves([int]$Seconds) {
-    $first = $sc
+    $first = Read-MovesScreen
+    if ($null -eq $first) { return $true }
     $end = (Get-Date).AddSeconds((Get-Clip $Seconds))
-    try {
-        while ((Get-Date) -lt $end) {
-            Start-Sleep -Milliseconds 500
-            Update-Screen
-            if ($sc -cne $first) { return $true }
-        }
-        return $false
-    } finally { $script:sc = $first }
+    while ((Get-Date) -lt $end) {
+        Start-Sleep -Milliseconds 500
+        $now = Read-MovesScreen
+        if ($null -eq $now -or $now -cne $first) { return $true }
+    }
+    return $false
 }
 # Test-NoRecords TEXT: true when the guided file shows no changed file
 # (section 1) and no record (section 3).

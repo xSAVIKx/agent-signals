@@ -160,13 +160,30 @@ record() {
 # with no subshell. At the end of the input, dd gives no byte: stop. In the
 # stream state, the read waits 0.3 s at most, and key returns 1 when no
 # byte came. The busy state does the same, so that its counter moves.
+# When the terminal is gone, a timed read returns at once with no byte:
+# then the stub stops, so that it does not loop with no end. It stops when
+# stdin is no longer a terminal, when stty fails, or after 20 empty reads
+# in one second (a normal empty read takes 0.3 s).
 n=0
+empty_s=
+empty_n=0
 key() {
   if [ "$state" = stream ] || [ "$state" = busy ]; then
-    stty min 0 time 3 2>/dev/null
+    [ -t 0 ] || exit 0
+    stty min 0 time 3 2>/dev/null || exit 0
     dd bs=1 count=1 of="$kf" 2>/dev/null
-    stty min 1 time 0 2>/dev/null
-    [ -s "$kf" ] || return 1
+    stty min 1 time 0 2>/dev/null || exit 0
+    if [ ! -s "$kf" ]; then
+      _s=$(date +%s)
+      if [ "$_s" = "$empty_s" ]; then
+        empty_n=$((empty_n + 1))
+        [ "$empty_n" -lt 20 ] || exit 0
+      else
+        empty_s=$_s
+        empty_n=1
+      fi
+      return 1
+    fi
   else
     dd bs=1 count=1 of="$kf" 2>/dev/null
     [ -s "$kf" ] || exit 0
