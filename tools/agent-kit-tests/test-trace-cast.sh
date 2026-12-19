@@ -574,6 +574,68 @@ expect_code "leak check: a switch to the alternate screen clears the screen" 0 $
   python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/zero-width.cast" "$T/zero-width.out") >"$T/zero-width.log" 2>&1
 expect_code "leak check: a zero-width character inside a root is a hit" 1 $?
 
+# More leak check cases. WANT is 1 (refused) or 0 (passes). The home is
+# /var/lib/example-sessions, the extra root is in the case.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    # An OSC title, in one event and split over two events.
+    "osc-one": [[0.1, "o", E + "]0;/var/lib/example-sessions" + "\u0007"]],
+    "osc-two": [[0.1, "o", E + "]0;agent: /var/lib/"], [0.2, "o", "example-sessions/w1\u0007"]],
+    "osc-link": [[0.1, "o", E + "]8;;file:///var/lib/example-sessions/a" + E + "\\\\x" + E + "]8;;" + E + "\\\\"]],
+    "plain-two": [[0.1, "o", "cd /var/lib/"], [0.2, "o", "example-sessions/w1\r\n"]],
+    # A color sequence that two events split, between two parts of a root.
+    "csi-split": [[0.1, "o", "cd /var/lib/" + E + "["], [0.2, "o", "1mexample-sessions/w1\r\n"]],
+    # A root below /work/example, split by a color sequence.
+    "below-rep": [[0.1, "o", "cd /work/example/private-proj" + E + "[0m/x\r\n"], [0.2, "o", "cd /work/example/" + E + "[1mprivate-proj\r\n"]],
+    # The main screen comes back after the alternate screen.
+    "alt-back": [
+        [0.1, "o", E + "[1;1H/var/lib/other"],
+        [0.2, "o", E + "[?1049hfull screen app" + E + "[?1049l"],
+        [0.3, "o", E + "[1;10Hexample-sessions/w1"],
+    ],
+    # CSI 3 J erases the scrollback, not the screen.
+    "erase-3j": [
+        [0.1, "o", E + "[1;1H/var/lib/other"],
+        [0.2, "o", E + "[3J" + E + "[1;10Hexample-sessions/w1"],
+    ],
+    # A narrow write on the left half of a wide character: the right
+    # half is blank on a terminal, so no root shows.
+    "wide-half": [
+        [0.1, "o", E + "[1;1H/var/lib/中"],
+        [0.2, "o", E + "[1;10He" + E + "[1;12Hxample-sessions/w1"],
+    ],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in osc-one:1 osc-two:1 osc-link:1 plain-two:1 csi-split:1 below-rep:1 alt-back:1 erase-3j:1 wide-half:0; do
+  name=${c%:*}
+  want=${c#*:}
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA=/work/example/private-proj && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  expect_code "leak check: $name" "$want" $?
+done
+expect_line "leak check: two events give the line of the first part" 'first at line 2' "$T/osc-two.log"
+
+# The first root in the text names the line, also when the home root
+# comes later.
+python3 -I -c '
+import json, sys
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+evs = [[0.1, "o", "x\r\n"], [0.2, "o", "a /work/example/private-proj b\r\n"], [0.3, "o", "c /var/lib/example-sessions d\r\n"]]
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for x in [h] + evs:
+        f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T/order.cast"
+(SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA=/work/example/private-proj && export SCRUB_HOME SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/order.cast" "$T/order.out") >"$T/order.log" 2>&1
+expect_line "leak check: the first root in the text names the line" '^trace-cast-scrub: a root of SCRUB_EXTRA .*first at line 3' "$T/order.log"
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1

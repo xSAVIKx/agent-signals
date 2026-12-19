@@ -36,9 +36,11 @@ scrub the decoded text of each event, and encodes the result again:
    characters of the path are never in one place in the bytes. So the
    program reads the scrubbed cast two times and looks for each root: the
    home folder (SCRUB_HOME, else HOME) and each line of SCRUB_EXTRA.
-   a. The text of the "o" events, and then of the "i" events, with the
-      escape sequences and the zero-width characters removed. Each other
-      control character becomes a line feed, so two lines do not join.
+   a. The joined text of the "o" events, and then of the "i" events,
+      with the escape sequences and the zero-width characters removed.
+      The text of an OSC sequence (a title, a link) stays. Each other
+      control character, and the end of an OSC sequence, becomes a line
+      feed, so two lines do not join.
    b. The screen. A small terminal model plays the "o" events and reads
       each changed screen line after each event. It knows the cursor
       moves, the erase sequences, the scroll region, and the insert and
@@ -61,6 +63,7 @@ root. The standard library only.
 """
 
 import argparse
+import bisect
 import json
 import os
 import re
@@ -144,9 +147,10 @@ NAME_CH = re.compile(r"[A-Za-z0-9._-]")
 # A character that can be in a path: a root that comes just after one is
 # a part of a longer path, not the root.
 PATH_CH = re.compile(r"[A-Za-z0-9._~/\\-]")
-# The texts that the scrub puts in place of a path. A root that holds one,
-# or that is a part of one, is not checked: the scrubbed cast holds these
-# texts on purpose (AGENT_SIGNALS_WORK=/work/example in CI).
+# The texts that the scrub puts in place of a path. A root that is one of
+# them, or a part of one, is not checked: the scrubbed cast holds these
+# texts on purpose (AGENT_SIGNALS_WORK=/work/example in CI). A root below
+# one of them (/work/example/NAME) is checked: NAME can be private.
 SCRUB_TEXTS = ("/work/example", "/var/folders/<dir>", "/tmp/tmp.XXXXXXXXXX", "<sandbox>")
 # Characters with no width: the terminal model and check (a) drop them.
 ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f]")
@@ -163,7 +167,7 @@ def leak_roots():
     out = []
     for kind, r in found:
         r = r.rstrip("/")
-        if any(t in r or r in t for t in SCRUB_TEXTS):
+        if any(r in t for t in SCRUB_TEXTS):
             continue
         if len(r) > 4 and all(r != o[1] for o in out):
             out.append((kind, r))
@@ -171,28 +175,66 @@ def leak_roots():
 
 
 def find_root(text, roots):
-    """The first (kind, index) of a root in TEXT that no path character
-    comes just before and no name character comes just after, or None."""
+    """The (kind, index) of the root that comes first in TEXT, or None. A
+    root counts when no path character comes just before it (a URL such
+    as file:///ROOT counts) and no name character comes just after it."""
+    best = None
     for kind, r in roots:
         i = text.find(r)
-        while i >= 0:
+        while i >= 0 and (best is None or i < best[1]):
             j = i + len(r)
-            left = i == 0 or not PATH_CH.match(text[i - 1])
+            left = i == 0 or not PATH_CH.match(text[i - 1]) or text[max(i - 3, 0):i] == "://"
             if left and (j >= len(text) or not NAME_CH.match(text[j])):
-                return kind, i
+                best = (kind, i)
+                break
             i = text.find(r, i + 1)
-    return None
+    return best
+
+
+CSI_DONE = re.compile("\x1b\\[[0-?]*[ -/]*[@-~]")
+CSI_OPEN = re.compile("\x1b\\[[0-?]*[ -/]*\\Z")
+# The longest end of an event that the model keeps for the next event.
+PENDING_MAX = 4096
+
+
+def split_pending(text):
+    """Split TEXT into (TEXT1, PENDING). PENDING is an escape sequence at
+    the end of TEXT that is not complete: the recorder can end an event
+    in the middle of a sequence, and the next event has the rest."""
+    k = text.rfind("\x1b")
+    if k < 0 or len(text) - k > PENDING_MAX:
+        return text, ""
+    tail = text[k:]
+    if len(tail) == 1:
+        return text[:k], tail
+    c = tail[1]
+    if c == "[":
+        open_ = not CSI_DONE.match(tail) and CSI_OPEN.match(tail)
+    elif c == "]":
+        open_ = "\x07" not in tail
+    elif c in "PX^_":
+        open_ = True
+    elif c in "()*+#%":
+        open_ = len(tail) == 2
+    else:
+        open_ = False
+    return (text[:k], tail) if open_ else (text, "")
 
 
 class Screen:
     """A small terminal model. It keeps the text of each screen line, not
-    the colors. Its limits: one screen (a switch to or from the alternate
-    screen clears it), no character sets, no modes (origin, insert, auto
-    wrap off), no tab stops other than each 8 columns, and the width of a
-    character from unicodedata only (no emoji sequences). A path that
-    wraps over two screen lines is not joined. A cell holds one character. The second cell of a wide
+    the colors. A cell holds one character. The second cell of a wide
     character holds "". The column can be one past the last column: the
-    next character then goes to the next line (the deferred wrap)."""
+    next character then goes to the next line (the deferred wrap). An
+    escape sequence that an event does not end waits for the next event.
+    The alternate screen (47, 1047, 1049) starts clear, and the main
+    screen comes back when it ends.
+
+    It is not a full terminal emulator. Its limits: no character sets, no
+    modes (origin, insert, auto wrap off), no scrollback, no tab stops
+    other than each 8 columns, and the width of a character from
+    unicodedata only (no emoji sequences). A path that wraps over two
+    screen lines is not joined."""
 
     def __init__(self, cols, rows):
         self.cols = min(max(1, cols), 1000)
@@ -204,6 +246,8 @@ class Screen:
         self.x = self.y = 0
         self.top, self.bot = 0, self.rows - 1
         self.saved = (0, 0)
+        self.main = None
+        self.pending = ""
         self.dirty = set(range(self.rows))
 
     def clamp(self):
@@ -237,11 +281,20 @@ class Screen:
             self.x = 0
             self.lf()
         row = self.grid[self.y]
+        self.clear_partners(row, self.x, self.x + w)
         row[self.x] = ch
         if w == 2 and self.x + 1 < self.cols:
             row[self.x + 1] = ""
         self.dirty.add(self.y)
         self.x += w
+
+    def clear_partners(self, row, a, b):
+        """Blank the other half of a wide character that a write to the
+        cells [a, b) splits."""
+        if 0 < a < self.cols and row[a] == "":
+            row[a - 1] = " "
+        if b < self.cols and row[b] == "":
+            row[b] = " "
 
     def erase(self, y, a, b):
         a, b = max(a, 0), min(b, self.cols)
@@ -250,14 +303,22 @@ class Screen:
         self.dirty.add(y)
 
     def csi(self, params, final):
-        # A switch to or from the alternate screen: the model has one
-        # screen, so it clears it.
+        # A switch to or from the alternate screen. The model keeps the main
+        # screen and gives it back at the end of the alternate screen.
         if params[:1] == "?" and final in "hl":
-            if any(m in ("47", "1047", "1049") for m in params[1:].split(";")):
-                for y in range(self.rows):
-                    self.erase(y, 0, self.cols)
-                if params[1:] == "1049" and final == "h":
-                    self.saved = (self.x, self.y)
+            ms = params[1:].split(";")
+            if any(m in ("47", "1047", "1049") for m in ms):
+                if final == "h" and self.main is None:
+                    self.main = ([r[:] for r in self.grid], self.x, self.y)
+                    for y in range(self.rows):
+                        self.erase(y, 0, self.cols)
+                elif final == "l" and self.main is not None:
+                    grid, x, y = self.main
+                    self.main = None
+                    self.grid = grid
+                    if "1049" in ms:
+                        self.x, self.y = x, y
+                    self.dirty.update(range(self.rows))
             return
         if params[:1] in ("?", ">", "<", "="):
             return
@@ -301,8 +362,11 @@ class Screen:
             elif mode == 1:
                 self.erase(self.y, 0, self.x + 1)
                 ys = range(0, self.y)
-            else:
+            elif mode == 2:
                 ys = range(self.rows)
+            else:
+                # 3: the scrollback only. The model has no scrollback.
+                return
             for y in ys:
                 self.erase(y, 0, self.cols)
             return
@@ -387,17 +451,21 @@ class Screen:
             for ch in run:
                 self.put(ch)
             return
-        while run:
+        i = 0
+        while i < len(run):
             if self.x >= self.cols:
                 self.x = 0
                 self.lf()
-            n = min(len(run), self.cols - self.x)
-            self.grid[self.y][self.x:self.x + n] = list(run[:n])
+            n = min(len(run) - i, self.cols - self.x)
+            row = self.grid[self.y]
+            self.clear_partners(row, self.x, self.x + n)
+            row[self.x:self.x + n] = list(run[i:i + n])
             self.dirty.add(self.y)
             self.x += n
-            run = run[n:]
+            i += n
 
     def feed(self, text):
+        text, self.pending = split_pending(self.pending + text)
         pos = 0
         for m in SEQ_RE.finditer(text):
             self.write(text[pos:m.start()])
@@ -416,21 +484,48 @@ def leak_check(header, rows, roots):
     cast still holds and the line number of its event, or None."""
     if not roots:
         return None
-    # a. The text with the control sequences removed.
+    # a. The text with the control sequences removed. The texts of the
+    # events of one kind are joined first, so a sequence that two events
+    # split is one sequence. The text of an OSC sequence (a title, a link)
+    # stays, with a line feed for its end.
     for code in ("o", "i"):
         evs = [(n, ev[2]) for n, ev in rows if ev[1] == code]
+        if not evs:
+            continue
+        raw = "".join(t for _, t in evs)
         starts = []
-        parts = []
         total = 0
-        for n, t in evs:
-            t = SEQ_RE.sub(lambda m: "\n" if C0_RE.match(m.group(0)) else "", t)
-            t = ZERO_WIDTH.sub("", t)
-            starts.append((total, n))
-            parts.append(t)
+        for _n, t in evs:
+            starts.append(total)
             total += len(t)
+        parts = []
+        # marks: (offset in the joined text, offset in raw) of each part.
+        marks = []
+        plen = [0]
+
+        def add(text, at):
+            text = ZERO_WIDTH.sub("", text)
+            if text:
+                marks.append((plen[0], at))
+                parts.append(text)
+                plen[0] += len(text)
+
+        pos = 0
+        for m in SEQ_RE.finditer(raw):
+            add(raw[pos:m.start()], pos)
+            q = m.group(0)
+            if q.startswith("\x1b]"):
+                end = 1 if q.endswith("\x07") else 2 if q.endswith("\x1b\\") else 0
+                add(q[2:len(q) - end] + ("\n" if end else ""), m.start())
+            elif C0_RE.match(q):
+                add("\n", m.start())
+            pos = m.end()
+        add(raw[pos:], pos)
         hit = find_root("".join(parts), roots)
         if hit:
-            return hit[0], [n for st, n in starts if st <= hit[1]][-1]
+            p0, a0 = [x for x in marks if x[0] <= hit[1]][-1]
+            k = bisect.bisect_right(starts, a0 + hit[1] - p0) - 1
+            return hit[0], evs[max(k, 0)][0]
     # b. The screen.
     try:
         scr = Screen(int(header.get("width") or 80), int(header.get("height") or 24))
