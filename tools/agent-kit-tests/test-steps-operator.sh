@@ -64,11 +64,14 @@ wait_gone() {
   return 0
 }
 
-# An agy that started before the ask does not count.
+# An agy that started before the ask does not count. The step compares
+# whole seconds: "date +%s" for the ask, and "ps -o etime=" for the age,
+# which procps can round up. Together they can move the start of a
+# process 2 s later. So this agy starts 4 s before the ask.
 old=$(detached "$T/other/agy")
 bg_pid "$old"
 wait_agy "$old"
-sleep 2
+sleep 4
 kitx step real-session-agy@operator >"$T/step" 2>&1
 kitx step real-session-agy@operator --ready >"$T/step" 2>&1
 expect_code "real-session: an old session does not count: exit 4" 4 $?
@@ -120,7 +123,7 @@ if [ -n "$oc" ]; then
 else
   fail "real-session ready: the agy below the orchestrator does not count" "the orchestrator started no child"
 fi
-[ "$rc" = 0 ] || show "$T/step"
+[ "$rc" = 0 ] || { show "$T/step"; echo "  | the test pids: old=$old op=$op kp=$kp st=$st orchestrator child=$oc"; }
 kill "$kp" "$op" "$st" "$old" 2>/dev/null
 rm -f "$run/pids/$kp"
 

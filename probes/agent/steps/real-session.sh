@@ -166,6 +166,7 @@ done <"$tmp/found" >"$tmp/pids"
 n=$(wc -l <"$tmp/pids" | tr -d ' ')
 [ "$n" -gt 0 ] || no_session
 if [ "$n" -gt 1 ]; then
+  echo "kit: the pids of the sessions: $(tr '\n' ' ' <"$tmp/pids")" >&2
   echo "operator: $n sessions of $KIT_AGENT started after the kit asked. The kit watches one session only."
   echo "operator: stop all of them except one."
   echo "operator: the agent then runs: kit step $KIT_STEP@operator --ready"
