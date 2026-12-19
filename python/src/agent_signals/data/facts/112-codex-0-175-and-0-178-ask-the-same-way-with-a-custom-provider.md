@@ -10,14 +10,18 @@ the kit (not OpenAI), and the fake model of the kit
 (`probes/agent/fake-model.py`) on the loopback address. The work folders
 were outside the temp folders, with no `.codex` folder above them, and no
 file in `/etc/codex/`. One run of the 14 Codex steps with
-`needs=login` or `needs=fixture` for each version. Measured on: real
+`needs=login` or `needs=fixture` for each version. The table below has the
+11 permission and write steps. The other 3 steps (`new-chat-codex`,
+`resume-codex` and `interrupt-codex`) ask for no write. Fact 113 uses
+them. Measured on: real
 machine.
 
 ## Conditions
 
-- `codex sandbox -- true` failed with exit code 1 on this machine:
-  "bwrap: No permissions to create a new namespace". So the sandbox of
-  Codex could not run.
+- Host note: the kit line `codex sandbox:` of each step file showed that
+  `codex sandbox -- true` failed with exit code 1 on this machine, with
+  the error "bwrap: No permissions to create a new namespace". A host
+  with a working sandbox can give different results.
 - `HOME/.codex/config.toml` of the kit sets `approval_policy =
   "on-request"`, `sandbox_mode = "workspace-write"` and no
   `approvals_reviewer`. The steps add their own options.
@@ -49,12 +53,8 @@ either version: the approval went to the user, as a dialog.
    proceed (y)`, `2. Yes, and don't ask again for commands that start
    with ... (p)` and `3. No, and tell Codex what to do differently
    (esc)`. The file dialog was "Would you like to make the following
-   edits?" with "Description: command failed; retry without sandbox?",
-   and the option 2 `Yes, and don't ask again for these files (a)`.
-   Caution: the bwrap sandbox failed on the measurement host (section
-   "Conditions"). Thus the write failed in the sandbox first, and Codex
-   asked to retry without it. A host with a working sandbox can show a
-   different file dialog.
+   edits?" with "Description: Apply proposed file edits", and the
+   option 2 `Yes, and don't ask again for these files (a)`.
 2. The only difference on the dialog screens was the welcome text above
    the history (fact 113).
 
@@ -86,7 +86,6 @@ None recorded.
   the OpenAI provider. The change of finding 37 applies to such a
   session only.
 - 0.176.0 and 0.177.x in this run.
-- A machine where the Codex sandbox works. Here each sandboxed command
-  failed first, so the file dialog asked "retry without sandbox?".
+- A machine where the Codex sandbox works.
 - The `approvals_reviewer` setting.
 - macOS and Windows, and the pty backend.

@@ -31,8 +31,10 @@ Measured on: real machine.
    interrupt` above the box) still matched.
 4. One difference: 0.178.0 did not show the welcome text "To get started,
    describe a task or try one of these commands:" and its five command
-   lines under the header box. 0.175.0 showed it on each screen with no
-   long history. The 0.177.4 screens of the corpus show it too.
+   lines under the header box. 0.175.0 showed it on 6 of its 7 corpus
+   screens. The seventh, `codex/idle-new-chat-linux-v0-175-0`, is the
+   splash screen with `loading` and the logo, and shows no welcome text.
+   5 of the 7 0.177.4 screens of the corpus show the welcome text too.
 5. The status row named a different default model on each version, with
    no `model` line in the config.
 6. No step showed the folder trust dialog, on both versions, in new work
@@ -54,7 +56,8 @@ None recorded.
 
 `codex/busy-interrupt-linux-v0-178-0`, `codex/idle-interrupt-linux-v0-178-0`,
 `codex/idle-new-chat-linux-v0-178-0`, `codex/idle-permission-linux-v0-178-0`,
-`codex/idle-resume-linux-v0-178-0`.
+`codex/idle-resume-linux-v0-178-0`, and for the comparison
+`codex/busy-interrupt-linux-v0-175-0`.
 
 ## Not measured
 

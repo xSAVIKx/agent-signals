@@ -12,6 +12,16 @@ were outside the temp folders, with no `.codex` folder above them.
 output bytes of the pane (`tmux pipe-pane -O`) in `terminal.cast`. One run
 for each version. Measured on: real machine.
 
+## Conditions
+
+- An earlier run of the same steps is not used here. In that run, the
+  default work root of the kit was under the home folder of the account,
+  because the run folder was in a temp folder. Then the kit named a
+  `.codex/config.toml` three folders above the work folder as a project
+  file.
+- The runs of this fact set `AGENT_SIGNALS_WORK` to a folder with no
+  `.codex` folder above it.
+
 ## What was measured
 
 1. The step started Codex with `-a on-request -s read-only` in a new work
@@ -56,12 +66,7 @@ read `state` without a parse of the screen. The window title with
 
 ## Incident
 
-None recorded. In an earlier run of the same steps, the default work root
-of the kit was under the home folder of the account, because the run
-folder was in a temp folder. Then the kit named a `.codex/config.toml`
-three folders above the work folder as a project file. That run is not
-used here. The runs of this fact set `AGENT_SIGNALS_WORK` to a folder
-with no `.codex` folder above it.
+None recorded.
 
 ## Screens
 
