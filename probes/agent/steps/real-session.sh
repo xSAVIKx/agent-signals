@@ -140,10 +140,19 @@ pids "$pat" | while read -r p; do
   [ "$(ps -o uid= -p "$p" 2>/dev/null | tr -d ' ')" = "$uid" ] || continue
   is_mux "$p" && continue
   shell_text "$p" && continue
-  # The clock time just after the age: on a slow machine, the loop takes
-  # seconds, and an older "now" makes a new process look older.
-  a=$(age "$p")
-  now=$(date +%s)
+  # The clock and the age of each process come in one pair: the clock
+  # before the age and after it must show the same second. On a slow
+  # machine, an older clock makes a new process look older, and a later
+  # clock makes an old process look newer. With no such pair in 5 tries,
+  # the clock before the age counts, so an old process does not count.
+  _t=0
+  while :; do
+    now=$(date +%s)
+    a=$(age "$p")
+    _t=$((_t + 1))
+    [ "$(date +%s)" = "$now" ] || [ "$_t" -ge 5 ] || continue
+    break
+  done
   [ -n "$a" ] && [ $((now - a)) -ge "$since" ] || continue
   echo "$p"
 done >"$tmp/found"

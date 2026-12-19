@@ -453,20 +453,28 @@ class Watcher:
             self.owner[path] = v
         return v
 
-    def below_dir(self, path):
-        """True when path is a DIR or is below a DIR."""
-        return any(path == d or path.startswith(d.rstrip("/") + "/") for d in self.dirs)
+    def limit_for(self, path):
+        """The watch limit of a new folder: the full limit for a DIR, a
+        folder below a DIR, or a folder on the path to a DIR (with no DIR,
+        for each folder). Else the limit of the other folders."""
+        if not self.dirs:
+            return None
+        for d in self.dirs:
+            d = d.rstrip("/")
+            if path == d or path.startswith(d + "/") or d.startswith(path.rstrip("/") + "/"):
+                return None
+        return self.other_limit
 
     def add_tree(self, root):
         """Add a watch to a new folder, read it, write "create" for each
-        entry that is not seen, and do the same below it."""
-        limit = None if not self.dirs or self.below_dir(root) else self.other_limit
+        entry that is not seen, and do the same below it. Each folder gets
+        the limit of its own path (limit_for)."""
         stack = [root]
         while stack:
             p = stack.pop()
             if p != root and p in self.path2wd:
                 continue
-            if self.add_watch(p, limit) is None:
+            if self.add_watch(p, self.limit_for(p)) is None:
                 continue
             try:
                 with os.scandir(p) as it:
