@@ -1,4 +1,4 @@
-# 108. Codex 0.175.0 and 0.178.0 ask the same way with a custom provider
+# 112. Codex 0.175.0 and 0.178.0 ask the same way with a custom provider
 
 ## Measured
 
@@ -51,8 +51,12 @@ either version: the approval went to the user, as a dialog.
    (esc)`. The file dialog was "Would you like to make the following
    edits?" with "Description: command failed; retry without sandbox?",
    and the option 2 `Yes, and don't ask again for these files (a)`.
+   Caution: the bwrap sandbox failed on the measurement host (section
+   "Conditions"). Thus the write failed in the sandbox first, and Codex
+   asked to retry without it. A host with a working sandbox can show a
+   different file dialog.
 2. The only difference on the dialog screens was the welcome text above
-   the history (fact 109).
+   the history (fact 113).
 
 ## Mechanism
 

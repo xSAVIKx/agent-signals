@@ -1,4 +1,4 @@
-# 109. The Codex 0.178.0 busy screen keeps its rows
+# 113. The Codex 0.178.0 busy screen keeps its rows
 
 ## Measured
 
@@ -6,7 +6,7 @@
 comparison (npm `@openai/codex`, the binary `x86_64-unknown-linux-musl`),
 on Linux (Debian 13, x86_64), in a private tmux server, 120 x 40. The
 agent kit 0.31.0 ran with the home mode `fixture` (a throwaway `HOME`, no
-login, the fake model of the kit), as in fact 108. The kit steps of the
+login, the fake model of the kit), as in fact 112. The kit steps of the
 Codex set d of `.github/workflows/scenarios.yml`, on tmux. One run for
 each version. Then, in the same runs, a test session with
 `kit session start`, `kit session key t48 C-c` and `kit session screen`.

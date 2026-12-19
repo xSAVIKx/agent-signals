@@ -516,7 +516,7 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
   account can get no approval dialog.
 - Measurement: the Codex permission steps of the kit on 0.175.0 and
   0.178.0.
-- Measured on 2026-12-19 with the fake model of the kit (fact 108): no
+- Measured on 2026-12-19 with the fake model of the kit (fact 112): no
   change. Both versions gave the same dialogs. A custom provider is not an
   eligible OpenAI session, so the run did not test the change.
 
@@ -531,7 +531,7 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
   screen text.
 - Measurement: keep the raw pane bytes of the Codex first start. Search
   them for OSC 9;4 and OSC 7501.
-- Measured on 2026-12-19 with the fake model of the kit (fact 107): no
+- Measured on 2026-12-19 with the fake model of the kit (fact 111): no
   OSC 9;4. Codex sends OSC 7501 states. No startup dialog showed, so the
   run did not test the change.
 
@@ -544,7 +544,7 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
   Tab can send a steer message.
 - Measurement: the kit set d on 0.178.0. Compare the busy screens with
   the 0.177.4 screens.
-- Measured on 2026-12-19 with the fake model of the kit (fact 109): the
+- Measured on 2026-12-19 with the fake model of the kit (fact 113): the
   busy screen has no new row. Tab was not measured.
 
 ### 40. agy Esc leaves other modes before an interrupt (high)
@@ -657,7 +657,7 @@ that no tool reads yet, or a signal in a mode that the tools do not use.
 - Measurement: send Ctrl+C on the trust dialog of 0.178.0. Record the exit
   code and the screen.
 - Not measured on 2026-12-19: the trust dialog did not show in the
-  fixture home (fact 109).
+  fixture home (fact 113).
 
 ### 49. opencode 2 keeps the permission request on the screen (medium)
 

@@ -13,4 +13,4 @@ description: >-
   (21 different texts) of the same agent version, OS, state and step kind in the fixture run.
 expect:
   state: IDLE
-facts: [109]
+facts: [113]
