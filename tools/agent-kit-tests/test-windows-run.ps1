@@ -105,6 +105,7 @@ Expect-Line 'start prints the run' '^run: .*agent-signals-run-windows-[0-9]{8}T[
 $run = (Get-Content -LiteralPath (Join-Path $dir '.agent-signals-run') -TotalCount 1)
 if ($run -and (Test-Path -LiteralPath $run -PathType Container)) { Pass 'the run file names the run' } else { Fail 'the run file names the run' 'no run folder' }
 Expect-Line 'the manifest has the home mode' '^meta\thome\treal$' (Join-Path $run 'manifest.tsv')
+Expect-Line 'the manifest has the machine kind' '^meta\tmachine\t(real|runner)$' (Join-Path $run 'manifest.tsv')
 $acl = Get-Acl -LiteralPath $run
 $openRule = @($acl.Access | Where-Object { $_.IdentityReference.Value -match '(?i)Everyone|\\Users$|Authenticated Users' })
 if ($openRule.Count -eq 0) { Pass 'the run folder is private' } else { Fail 'the run folder is private' "$($openRule.Count) open rules" }

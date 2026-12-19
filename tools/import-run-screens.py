@@ -166,7 +166,9 @@ MACHINE_ONE = {"real": "a real machine", "runner": "a CI runner"}
 
 def home_words(homes):
     """HOMES: the home kinds of some runs. The words for them."""
-    return " and ".join(HOME_TEXT.get(h, f"the home {h}") for h in sorted(homes))
+    return " and ".join(
+        HOME_TEXT.get(h, f"the home {h}") if h else "a home that the run does not name" for h in sorted(homes)
+    )
 
 
 def machine_words(machines):
@@ -339,7 +341,7 @@ def main(argv):
                     "os_version": meta.get("os_version", ""),
                     "cpu": meta.get("cpu", ""),
                     "kit": meta.get("kit", ""),
-                    "home": meta.get("home", "?"),
+                    "home": meta.get("home", ""),
                     "machine": meta.get("machine", ""),
                     "step": f"{step}@{backend}",
                     "screen": sname,
@@ -441,7 +443,7 @@ def main(argv):
             "edits:",
         ] + [f"  - {e}" for e in edits] + [
             "description: >-",
-            f"  The screen \"{c['screen']}\" of the kit step {first['step']} (kit {first['kit']}, home {first['home']},"
+            f"  The screen \"{c['screen']}\" of the kit step {first['step']} (kit {first['kit']}, {'home ' + first['home'] if first['home'] else 'home not named'},"
             f" {MACHINE_ONE.get(first['machine'], 'a machine that the run does not name')}, {first['os']} {first['os_version']}).",
             f"  The screen was saved by the kit after its own check of the state. It stands for {c['group_screens']} screens",
             f"  ({c['group_texts']} different texts) of the same agent version, OS, state and step kind in the runs",
