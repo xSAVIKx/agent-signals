@@ -42,8 +42,8 @@
 #        no-guided
 #   fail busy-at-end       permission only: no dialog in the time limit,
 #                          but the last screen matches busy_regex, and the
-#                          screen changes in the next 5 s (a spinner or a
-#                          timer). The agent still works, so the step does
+#                          screen changes 2 times in the busy check (a
+#                          spinner or a timer, see Test-Moves). The agent still works, so the step does
 #                          not know if a dialog comes. The file keeps the
 #                          last screen. A busy line on a screen that does
 #                          not change is a stale line: the result is then
