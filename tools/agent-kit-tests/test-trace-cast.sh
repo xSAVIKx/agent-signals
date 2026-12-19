@@ -734,16 +734,22 @@ casts = {
     "win-mixed": "see C:/Windows\\\\Pri" + E + "[0mvate ok\r\n",
     "win-exact": "see C:\\Windows\\Pri" + E + "[0mvate ok\r\n",
     "win-longer": "see c:\\windows\\pri" + E + "[0mvateX ok\r\n",
+    # Only ASCII letters match in either case: "ß".upper() is "SS".
+    "win-sharp": "see C:\\Windows\\StraSe ok\r\n",
+    # A match that the left boundary rejects overlaps a valid match.
+    "overlap": "x/private:/pri" + E + "[31mvate:/private\r\n",
 }
 for name, t in casts.items():
     with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
         for x in [h, [0.1, "o", t]]:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
 ' "$T"
-for c in win-lower:1 win-mixed:1 win-exact:1 win-longer:0; do
+for c in win-lower:1 win-mixed:1 win-exact:1 win-longer:0 win-sharp:0 overlap:1; do
   name=${c%:*}
   want=${c#*:}
-  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA='C:\Windows\Private' && export SCRUB_HOME SCRUB_EXTRA &&
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA='C:\Windows\Private
+C:\Windows\Straße
+/private:/private' && export SCRUB_HOME SCRUB_EXTRA &&
     python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
   expect_code "leak check: $name" "$want" $?
 done

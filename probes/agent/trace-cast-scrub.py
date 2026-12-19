@@ -204,7 +204,10 @@ def root_re(r):
                     pat += r"[/\\]+"
                 else:
                     pat += "".join(
-                        "[%s%s]" % (c.upper(), c.lower()) if c.isalpha() else re.escape(c) for c in part
+                        # Only an ASCII letter, as the scrub under LC_ALL=C:
+                        # "ß".upper() is "SS".
+                        "[%s%s]" % (c.upper(), c.lower()) if c.isascii() and c.isalpha() else re.escape(c)
+                        for c in part
                     )
             _ROOT_RE[r] = re.compile(pat)
         else:
@@ -217,8 +220,13 @@ def find_roots(text, roots):
     character comes just before it (a URL such as file:///ROOT or
     file://HOST/ROOT counts) and no name character comes just after it."""
     for kind, r in roots:
-        for mt in root_re(r).finditer(text):
+        rx = root_re(r)
+        mt = rx.search(text)
+        while mt:
             i, j = mt.span()
+            # The next search starts one character after this match, so
+            # an overlapping match is not skipped.
+            mt = rx.search(text, i + 1)
             left = (
                 i == 0
                 or not PATH_CH.match(text[i - 1])
