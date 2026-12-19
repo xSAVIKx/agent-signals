@@ -494,6 +494,49 @@ else
   fail "cut path: one event, two events and a color inside" "$(tail -n 1 "$T/cut.err")"
 fi
 
+# test_cast_scrub_split_path: a root that a control sequence splits. The
+# scrub sees each part alone. The leak check reads the text with no
+# control sequences (a), and the screen (b): the second cast draws
+# "/var/lib/" first, and later puts the rest of the path after it with a
+# cursor move. The bytes never hold the full path.
+python3 -I -c '
+import json, sys
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    "split-a": [[0.1, "o", "cwd /v\u001b[3;9Har/lib/example-sessions/w1 ok\r\n"]],
+    "split-b": [
+        [0.1, "o", "\u001b[1;1H/var/lib/other/w1"],
+        [0.2, "o", "\u001b[2;1Hnext line"],
+        [0.3, "o", "\u001b[1;10Hexample-sessions/w1"],
+    ],
+    "split-none": [
+        [0.1, "o", "\u001b[1;1H/var/lib/other/w1"],
+        [0.2, "o", "\u001b[2;10Hexample-sessions/w1"],
+        [0.3, "o", "in /var/lib/example-sessions/w1 ok\r\n"],
+    ],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in split-a split-b split-none; do
+  (
+    SCRUB_HOME=/var/lib/example-sessions SCRUB_USER=alice SCRUB_HOST=alice-box
+    export SCRUB_HOME SCRUB_USER SCRUB_HOST
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$ROOT/tools/scrub.sh" "$T/$c.cast" "$T/$c.out"
+  ) >"$T/$c.log" 2>&1
+  echo $? >"$T/$c.code"
+done
+expect_code "split path: a split in one event is refused" 1 "$(cat "$T/split-a.code")"
+expect_line "split path: the refusal names the root, not the path" '^trace-cast-scrub: the home folder is in the cast after the scrub.*line 2' "$T/split-a.log"
+expect_no_line "split path: the refusal does not print the path" 'example-sessions' "$T/split-a.log"
+if [ ! -e "$T/split-a.out" ]; then pass "split path: no output after a refusal"; else fail "split path: no output after a refusal" "file exists"; fi
+expect_code "split path: a path that only the screen shows is refused" 1 "$(cat "$T/split-b.code")"
+expect_line "split path: the screen check names the event" '^trace-cast-scrub: the home folder is in the cast after the scrub.*line 4' "$T/split-b.log"
+expect_code "split path: parts on two screen lines and a full path pass" 0 "$(cat "$T/split-none.code")"
+expect_no_line "split path: the full path is scrubbed" 'example-sessions/w1 ok' "$T/split-none.out"
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1

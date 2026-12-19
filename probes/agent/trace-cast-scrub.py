@@ -29,11 +29,31 @@ scrub the decoded text of each event, and encodes the result again:
 3. "sh FILE TEMP" runs. The scrub keeps the number of lines.
 4. Each line goes back to its event, each mark becomes its character
    again, and each event is written as one JSON line.
+5. The leak check. An agent can draw a path in parts, with control
+   sequences between the parts: for example "/v", a cursor move, and then
+   "ar/lib/x". The scrub sees each part alone and does not find the
+   path. A part can also stay on the screen from an earlier frame, so the
+   characters of the path are never in one place in the bytes. So the
+   program reads the scrubbed cast two times and looks for each root: the
+   home folder (SCRUB_HOME, else HOME) and each line of SCRUB_EXTRA.
+   a. The text of the "o" events, and then of the "i" events, with the
+      control sequences removed.
+   b. The screen. A small terminal model plays the "o" events and reads
+      each changed screen line after each event. It knows the cursor
+      moves, the erase sequences, the scroll region, and the insert and
+      delete sequences. It does not know the character sets or the modes.
+   A root counts only when no letter, digit, ".", "_" or "-" comes just
+   after it. A root of 4 characters or fewer is not checked. When the
+   check finds a root, the program writes no output file, names the kind
+   of root and the line of the event (not the path), and exits 1. The
+   program does not try to scrub such a path: its parts can be in many
+   events and in many screen cells.
 
 The environment goes to the scrub as it is (SCRUB_EXTRA and the others).
 A line that is not an event of three items stays as it is. The program
 exits 1 when the scrub fails, when the scrub changes the number of lines,
-or when an output line is not valid JSON. The standard library only.
+when an output line is not valid JSON, or when the leak check finds a
+root. The standard library only.
 """
 
 import argparse
@@ -43,6 +63,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 CUT_RE = re.compile("/\u2026/(?:[^\\s\x1b\"'\u2502]|\x1b\\[[0-9;]*m)*")
 SGR_RE = re.compile("\x1b\\[[0-9;]*m")
@@ -102,6 +123,302 @@ def cut_fix(events, names, ends):
         for lo, hi, new in reversed(ed):
             t = t[:lo] + new + t[hi:]
         ev[2] = t
+
+
+# A control sequence: CSI, OSC (to BEL or ST), DCS, SOS, PM and APC (to
+# ST), a character set choice (ESC ( B), another ESC with one character,
+# or one control character.
+SEQ_RE = re.compile(
+    "\x1b\\[[0-?]*[ -/]*[@-~]"
+    "|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?"
+    "|\x1b[PX^_][^\x1b]*(?:\x1b\\\\)?"
+    "|\x1b[()*+#%][\x20-\x7e]?"
+    "|\x1b[\x20-\x7e]?"
+    "|[\x00-\x1f\x7f]"
+)
+NAME_CH = re.compile(r"[A-Za-z0-9._-]")
+
+
+def leak_roots():
+    """The roots that must not be in a scrubbed cast: (kind, path)."""
+    found = [("the home folder", os.environ.get("SCRUB_HOME") or os.environ.get("HOME") or "")]
+    for line in os.environ.get("SCRUB_EXTRA", "").split("\n"):
+        found.append(("a root of SCRUB_EXTRA", line))
+    out = []
+    for kind, r in found:
+        r = r.rstrip("/")
+        if len(r) > 4 and all(r != o[1] for o in out):
+            out.append((kind, r))
+    return out
+
+
+def find_root(text, roots):
+    """The first (kind, index) of a root in TEXT that no name character
+    follows, or None."""
+    for kind, r in roots:
+        i = text.find(r)
+        while i >= 0:
+            j = i + len(r)
+            if j >= len(text) or not NAME_CH.match(text[j]):
+                return kind, i
+            i = text.find(r, i + 1)
+    return None
+
+
+class Screen:
+    """A small terminal model. It keeps the text of each screen line, not
+    the colors. A cell holds one character. The second cell of a wide
+    character holds "". The column can be one past the last column: the
+    next character then goes to the next line (the deferred wrap)."""
+
+    def __init__(self, cols, rows):
+        self.cols = min(max(1, cols), 1000)
+        self.rows = min(max(1, rows), 1000)
+        self.reset()
+
+    def reset(self):
+        self.grid = [[" "] * self.cols for _ in range(self.rows)]
+        self.x = self.y = 0
+        self.top, self.bot = 0, self.rows - 1
+        self.saved = (0, 0)
+        self.dirty = set(range(self.rows))
+
+    def clamp(self):
+        self.x = min(max(self.x, 0), self.cols - 1)
+        self.y = min(max(self.y, 0), self.rows - 1)
+
+    def scroll(self, n, up):
+        for _ in range(min(n, self.rows)):
+            if up:
+                del self.grid[self.top]
+                self.grid.insert(self.bot, [" "] * self.cols)
+            else:
+                del self.grid[self.bot]
+                self.grid.insert(self.top, [" "] * self.cols)
+        self.dirty.update(range(self.top, self.bot + 1))
+
+    def lf(self):
+        if self.y == self.bot:
+            self.scroll(1, True)
+        elif self.y < self.rows - 1:
+            self.y += 1
+
+    def put(self, ch):
+        w = 1
+        if ch >= "̀":
+            if unicodedata.combining(ch):
+                return
+            if unicodedata.east_asian_width(ch) in ("W", "F"):
+                w = 2
+        if self.x + w > self.cols:
+            self.x = 0
+            self.lf()
+        row = self.grid[self.y]
+        row[self.x] = ch
+        if w == 2 and self.x + 1 < self.cols:
+            row[self.x + 1] = ""
+        self.dirty.add(self.y)
+        self.x += w
+
+    def erase(self, y, a, b):
+        a, b = max(a, 0), min(b, self.cols)
+        if a < b:
+            self.grid[y][a:b] = [" "] * (b - a)
+        self.dirty.add(y)
+
+    def csi(self, params, final):
+        if params[:1] in ("?", ">", "<", "="):
+            return
+        nums = []
+        for p in params.split(";"):
+            try:
+                nums.append(int(p.split(":")[0]) if p else 0)
+            except ValueError:
+                nums.append(0)
+
+        def arg(i, d=1):
+            v = nums[i] if i < len(nums) else 0
+            return min(v, 10000) if v else d
+
+        mode = nums[0] if nums else 0
+        if final in "Hf":
+            self.y, self.x = arg(0) - 1, arg(1) - 1
+        elif final == "A":
+            self.y -= arg(0)
+        elif final in "Be":
+            self.y += arg(0)
+        elif final in "Ca":
+            self.x += arg(0)
+        elif final == "D":
+            self.x = min(self.x, self.cols - 1) - arg(0)
+        elif final in "EF":
+            self.y += arg(0) if final == "E" else -arg(0)
+            self.x = 0
+        elif final in "G`":
+            self.x = arg(0) - 1
+        elif final == "d":
+            self.y = arg(0) - 1
+        elif final == "K":
+            a, b = {0: (self.x, self.cols), 1: (0, self.x + 1)}.get(mode, (0, self.cols))
+            self.erase(self.y, a, b)
+            return
+        elif final == "J":
+            if mode == 0:
+                self.erase(self.y, self.x, self.cols)
+                ys = range(self.y + 1, self.rows)
+            elif mode == 1:
+                self.erase(self.y, 0, self.x + 1)
+                ys = range(0, self.y)
+            else:
+                ys = range(self.rows)
+            for y in ys:
+                self.erase(y, 0, self.cols)
+            return
+        elif final == "X":
+            self.erase(self.y, self.x, self.x + arg(0))
+            return
+        elif final in "@P":
+            row = self.grid[self.y]
+            x = min(self.x, self.cols - 1)
+            n = min(arg(0), self.cols)
+            if final == "@":
+                row[x:x] = [" "] * n
+                del row[self.cols:]
+            else:
+                del row[x:x + n]
+                row.extend([" "] * (self.cols - len(row)))
+            self.dirty.add(self.y)
+            return
+        elif final in "LM":
+            if self.top <= self.y <= self.bot:
+                top = self.top
+                self.top = self.y
+                self.scroll(arg(0), final == "M")
+                self.top = top
+                self.x = 0
+        elif final in "ST":
+            self.scroll(arg(0), final == "S")
+            return
+        elif final == "r":
+            t, b = arg(0) - 1, arg(1, self.rows) - 1
+            if 0 <= t < b < self.rows:
+                self.top, self.bot = t, b
+            else:
+                self.top, self.bot = 0, self.rows - 1
+            self.x = self.y = 0
+        elif final == "s":
+            self.saved = (self.x, self.y)
+            return
+        elif final == "u":
+            self.x, self.y = self.saved
+        else:
+            return
+        self.clamp()
+
+    def control(self, seq):
+        c = seq[0]
+        if c != "\x1b":
+            if c == "\r":
+                self.x = 0
+            elif c in "\n\x0b\x0c":
+                self.lf()
+            elif c == "\b":
+                self.x = max(min(self.x, self.cols - 1) - 1, 0)
+            elif c == "\t":
+                self.x = min((self.x // 8 + 1) * 8, self.cols - 1)
+        elif seq.startswith("\x1b["):
+            self.csi(seq[2:-1], seq[-1])
+        elif seq == "\x1b7":
+            self.saved = (self.x, self.y)
+        elif seq == "\x1b8":
+            self.x, self.y = self.saved
+            self.clamp()
+        elif seq == "\x1bD":
+            self.lf()
+        elif seq == "\x1bE":
+            self.x = 0
+            self.lf()
+        elif seq == "\x1bM":
+            if self.y == self.top:
+                self.scroll(1, False)
+            else:
+                self.y = max(self.y - 1, 0)
+        elif seq == "\x1bc":
+            self.reset()
+
+    def write(self, run):
+        """Put RUN, a text with no control character. A run of narrow
+        characters goes in as slices."""
+        if not run:
+            return
+        if max(run) >= "̀":
+            for ch in run:
+                self.put(ch)
+            return
+        while run:
+            if self.x >= self.cols:
+                self.x = 0
+                self.lf()
+            n = min(len(run), self.cols - self.x)
+            self.grid[self.y][self.x:self.x + n] = list(run[:n])
+            self.dirty.add(self.y)
+            self.x += n
+            run = run[n:]
+
+    def feed(self, text):
+        pos = 0
+        for m in SEQ_RE.finditer(text):
+            self.write(text[pos:m.start()])
+            pos = m.end()
+            self.control(m.group(0))
+        self.write(text[pos:])
+
+    def take_dirty(self):
+        ys = sorted(self.dirty)
+        self.dirty = set()
+        return ["".join(self.grid[y]) for y in ys]
+
+
+def leak_check(header, rows, roots):
+    """ROWS: (line number, event). The kind of a root that the scrubbed
+    cast still holds and the line number of its event, or None."""
+    if not roots:
+        return None
+    # a. The text with the control sequences removed.
+    for code in ("o", "i"):
+        evs = [(n, ev[2]) for n, ev in rows if ev[1] == code]
+        starts = []
+        parts = []
+        total = 0
+        for n, t in evs:
+            t = SEQ_RE.sub("", t)
+            starts.append((total, n))
+            parts.append(t)
+            total += len(t)
+        hit = find_root("".join(parts), roots)
+        if hit:
+            return hit[0], [n for st, n in starts if st <= hit[1]][-1]
+    # b. The screen.
+    try:
+        scr = Screen(int(header.get("width") or 80), int(header.get("height") or 24))
+    except (TypeError, ValueError):
+        scr = Screen(80, 24)
+    for n, ev in rows:
+        if ev[1] == "r":
+            try:
+                c, r = (int(v) for v in ev[2].split("x"))
+                scr = Screen(c, r)
+            except ValueError:
+                pass
+            continue
+        if ev[1] != "o":
+            continue
+        scr.feed(ev[2])
+        for line in scr.take_dirty():
+            hit = find_root(line, roots)
+            if hit:
+                return hit[0], n
+    return None
 
 
 def main():
@@ -180,6 +497,22 @@ def main():
         except ValueError:
             print("trace-cast-scrub: line %d is not JSON" % (i + 1), file=sys.stderr)
             return 1
+    try:
+        header = json.loads(lines[0]) if lines else {}
+    except ValueError:
+        header = {}
+    if not isinstance(header, dict):
+        header = {}
+    rows = [(i + 1, ev) for i, (ev, _n) in enumerate(plan) if ev is not None]
+    hit = leak_check(header, rows, leak_roots())
+    if hit:
+        print(
+            "trace-cast-scrub: %s is in the cast after the scrub, when the"
+            " control sequences are removed or played (first at line %d)."
+            " No output file." % hit,
+            file=sys.stderr,
+        )
+        return 1
     with open(args.dst, "w", encoding="utf-8") as f:
         f.write("".join(line + "\n" for line in out))
     return 0
