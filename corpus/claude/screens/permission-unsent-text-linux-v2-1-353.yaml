@@ -15,5 +15,5 @@ description: >-
   "esc to interrupt". A PreToolUse hook held the turn busy for 5 s, and the kit typed the text in that
   time. The header shows the work folder as /work/example. Option 2 shows /work/example/unsent-claude-manual-tmuxfrom: the scrub changed only the root of that path, and tmux joined the wrapped line, so "from" has no space before it. The screen is from the kit step unsent-claude-manual@tmux (kit of this branch, home fixture, Linux Debian 13, x64), with the fake model of the kit (probes/agent/fake-model.py). No real model ran.
 expect:
-  state: PERMISSION
+  state: DIALOG_OVER_BOX
 facts: [4, 74, 108]
