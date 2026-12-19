@@ -683,6 +683,45 @@ done
 expect_line "leak check: carry is found by the screen model (line 4)" 'first at line 4' "$T/carry.log"
 expect_line "leak check: the line of a root in an OSC body after a zero-width character" 'first at line 3' "$T/osc-line.log"
 
+# Open sequences over the limit of 4096 characters, a resize, and the
+# order of hits in a body that check (a) reads two times.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+casts = {
+    # An APC longer than the limit, not ended in its event. The model
+    # drops its body up to the terminator, so "myproject" goes after
+    # "/private/".
+    "long-apc": (40, [[0.1, "o", "/private/" + E + "_" + "a" * 4095], [0.2, "o", "abc" + E + "\\" + "myproject"]]),
+    # A CSI sequence longer than the limit: the model cannot read it.
+    "long-csi": (40, [[0.1, "o", E + "[" + "1;" * 2100], [0.2, "o", "5Hx"]]),
+    # The main screen comes back after a resize: the cursor stays in it.
+    "restore-clamp": (80, [[0.1, "o", E + "[24;1H" + E + "[?1049h"], [0.2, "r", "80x10"], [0.3, "o", E + "[?1049lX"]]),
+    # Two roots in one APC body, each split by a zero-width character.
+    "body-order": (40, [[0.1, "o", E + "_G/var/li​b/alpha"], [0.2, "o", " /var/li​b/bravo" + E + "\\\\"]]),
+    # A resize cuts a line, and the rest is a root.
+    "resize-cut": (40, [[0.1, "o", "/var/li" + E + "[1mb/privateX"], [0.2, "r", "16x24"]]),
+}
+for name, (w, evs) in casts.items():
+    h = {"version": 2, "width": w, "height": 24, "timestamp": 1700000000}
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in long-apc:1 long-csi:1 restore-clamp:0 body-order:1 resize-cut:1; do
+  name=${c%:*}
+  want=${c#*:}
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA="/private/myproject
+/var/lib/alpha
+/var/lib/bravo
+/var/lib/private" && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  expect_code "leak check: $name" "$want" $?
+done
+expect_line "leak check: a long CSI sequence names the refusal" '^trace-cast-scrub: an open escape sequence is longer than 4096 characters.*line 2' "$T/long-csi.log"
+expect_no_line "leak check: the restored cursor gives no error" 'Traceback' "$T/restore-clamp.log"
+expect_line "leak check: the first hit in the raw text names the line" 'first at line 2' "$T/body-order.log"
+
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"
 python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/bad-scrub.sh" "$T/raw.cast" "$T/bad.cast" >/dev/null 2>&1

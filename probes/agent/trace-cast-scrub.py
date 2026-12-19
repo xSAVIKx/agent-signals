@@ -47,11 +47,14 @@ scrub the decoded text of each event, and encodes the result again:
       delete sequences. It does not know the character sets or the modes.
    A root counts only when no letter, digit, ".", "_" or "-" comes just
    after it, and no path character comes just before it. A root of 4
-   characters or fewer is not checked. A root that holds a replacement
-   text of the scrub (such as /work/example), or that is a part of one,
-   is not checked. When the
-   check finds a root, the program writes no output file, names the kind
-   of root and the line of the event (not the path), and exits 1. The
+   characters or fewer is not checked. A root that is a replacement text
+   of the scrub (such as /work/example), or a part of one, is not
+   checked. A root below a replacement text (/work/example/NAME) is
+   checked. When the check finds a root, the program writes no output
+   file, names the kind of root and the line of the event (not the
+   path), and exits 1. The program also refuses a cast with an open
+   escape sequence (CSI or a charset choice) longer than 4096
+   characters: the model cannot read it. The
    program does not try to scrub such a path: its parts can be in many
    events and in many screen cells.
 
@@ -179,15 +182,13 @@ def leak_roots():
     return out
 
 
-def find_root(text, roots):
-    """The (kind, index) of the root that comes first in TEXT, or None. A
-    root counts when no path character comes just before it (a URL such
-    as file:///ROOT or file://HOST/ROOT counts) and no name character
-    comes just after it."""
-    best = None
+def find_roots(text, roots):
+    """Each (kind, index) of a root in TEXT. A root counts when no path
+    character comes just before it (a URL such as file:///ROOT or
+    file://HOST/ROOT counts) and no name character comes just after it."""
     for kind, r in roots:
         i = text.find(r)
-        while i >= 0 and (best is None or i < best[1]):
+        while i >= 0:
             j = i + len(r)
             left = (
                 i == 0
@@ -196,10 +197,13 @@ def find_root(text, roots):
                 or FILE_URL_END.search(text, max(i - 270, 0), i) is not None
             )
             if left and (j >= len(text) or not NAME_CH.match(text[j])):
-                best = (kind, i)
-                break
+                yield kind, i
             i = text.find(r, i + 1)
-    return best
+
+
+def find_root(text, roots):
+    """The (kind, index) of the root that comes first in TEXT, or None."""
+    return min(find_roots(text, roots), key=lambda h: h[1], default=None)
 
 
 CSI_DONE = re.compile("\x1b\\[[0-?]*[ -/]*[@-~]")
@@ -213,7 +217,7 @@ def split_pending(text):
     the end of TEXT that is not complete: the recorder can end an event
     in the middle of a sequence, and the next event has the rest."""
     k = text.rfind("\x1b")
-    if k < 0 or len(text) - k > PENDING_MAX:
+    if k < 0:
         return text, ""
     tail = text[k:]
     if len(tail) == 1:
@@ -251,6 +255,15 @@ class Screen:
         self.cols = min(max(1, cols), 1000)
         self.rows = min(max(1, rows), 1000)
         self.pending = ""
+        # in_string: the second character of an OSC, DCS, SOS, PM or APC
+        # sequence that is longer than PENDING_MAX and not ended. The
+        # model drops its body up to the terminator. str_esc: the last
+        # event of the body ended with the ESC of the terminator.
+        self.in_string = ""
+        self.str_esc = False
+        # overflow: an open CSI sequence or charset choice was longer
+        # than PENDING_MAX. The check then refuses the cast.
+        self.overflow = False
         self.reset()
 
     def resize(self, cols, rows):
@@ -348,6 +361,7 @@ class Screen:
                     self.grid = grid
                     if "1049" in ms:
                         self.x, self.y = x, y
+                    self.clamp()
                     self.dirty.update(range(self.rows))
             return
         if params[:1] in ("?", ">", "<", "="):
@@ -495,7 +509,24 @@ class Screen:
             i += n
 
     def feed(self, text):
+        if self.in_string:
+            if self.str_esc:
+                text = "\x1b" + text
+            m = re.search("\x1b\\\\" + ("|\x07" if self.in_string == "]" else ""), text)
+            if not m:
+                self.str_esc = text.endswith("\x1b")
+                return
+            text = text[m.end():]
+            self.in_string = ""
+            self.str_esc = False
         text, self.pending = split_pending(self.pending + text)
+        if len(self.pending) > PENDING_MAX:
+            if self.pending[1:2] in ("]", "P", "X", "^", "_"):
+                self.in_string = self.pending[1]
+                self.str_esc = False
+            else:
+                self.overflow = True
+            self.pending = ""
         pos = 0
         for m in SEQ_RE.finditer(text):
             self.write(text[pos:m.start()])
@@ -507,6 +538,10 @@ class Screen:
         ys = sorted(self.dirty)
         self.dirty = set()
         return ["".join(self.grid[y]) for y in ys]
+
+
+# The kind of a refusal for an open sequence that the model cannot hold.
+OVERFLOW = "overflow"
 
 
 def leak_check(header, rows, roots):
@@ -564,11 +599,19 @@ def leak_check(header, rows, roots):
                 add("\n", m.start())
             pos = m.end()
         add(raw[pos:], pos)
-        hit = find_root("".join(parts), roots)
-        if hit:
-            p0, a0 = [x for x in marks if x[0] <= hit[1]][-1]
-            k = bisect.bisect_right(starts, a0 + hit[1] - p0) - 1
-            return hit[0], evs[max(k, 0)][0]
+        # Each hit maps to its offset in raw. A body can be in the text
+        # two times (see add above), so the first hit in the text is not
+        # always the first hit in raw.
+        mp = [x[0] for x in marks]
+        best = None
+        for kind, i in find_roots("".join(parts), roots):
+            j = bisect.bisect_right(mp, i) - 1
+            at = marks[j][1] + i - marks[j][0]
+            if best is None or at < best[1]:
+                best = (kind, at)
+        if best:
+            k = bisect.bisect_right(starts, best[1]) - 1
+            return best[0], evs[max(k, 0)][0]
     # b. The screen.
     try:
         scr = Screen(int(header.get("width") or 80), int(header.get("height") or 24))
@@ -580,11 +623,15 @@ def leak_check(header, rows, roots):
                 c, r = (int(v) for v in ev[2].split("x"))
                 scr.resize(c, r)
             except ValueError:
-                pass
+                continue
+        elif ev[1] == "o":
+            scr.feed(ev[2])
+            if scr.overflow:
+                return OVERFLOW, n
+        else:
             continue
-        if ev[1] != "o":
-            continue
-        scr.feed(ev[2])
+        # The changed lines, after an output event or a resize (a resize
+        # cuts the lines).
         for line in scr.take_dirty():
             hit = find_root(line, roots)
             if hit:
@@ -676,6 +723,14 @@ def main():
         header = {}
     rows = [(i + 1, ev) for i, (ev, _n) in enumerate(plan) if ev is not None]
     hit = leak_check(header, rows, leak_roots())
+    if hit and hit[0] == OVERFLOW:
+        print(
+            "trace-cast-scrub: an open escape sequence is longer than %d"
+            " characters, and the check cannot read it (line %d)."
+            " No output file." % (PENDING_MAX, hit[1]),
+            file=sys.stderr,
+        )
+        return 1
     if hit:
         print(
             "trace-cast-scrub: %s is in the cast after the scrub, when the"
