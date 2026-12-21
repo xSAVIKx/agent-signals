@@ -79,14 +79,17 @@ done
 # test_no_dialog_is_not_a_failure: a stub that never shows a dialog.
 if [ -n "$ran" ]; then
   # test_agent_error: a usage limit line on the screen makes the step fail
-  # with agent-error, not "ok no-dialog".
+  # with agent-error, not "ok no-dialog". The error must be on the screen
+  # before the watch ends. With 4 s, ubuntu-slim (1 vCPU) gave ok once.
   stub_set STUB_DIALOG=error
-  WATCH=4 kitx step "permission-claude@$ran" >"$T/step" 2>&1
-  expect_code "agent error: the step exits 1" 1 $?
+  WATCH=8 kitx step "permission-claude@$ran" >"$T/step" 2>&1
+  rc=$?
+  expect_code "agent error: the step exits 1" 1 "$rc"
+  if [ "$rc" != 1 ]; then show "$T/step"; show "$run/$(last_file)"; fi
   expect_line "agent error: the step is fail agent-error" "^step: permission-claude@$ran fail agent-error$" "$T/step"
   expect_line "agent error: the log names the line" "the agent shows an error: Error: You've hit your usage limit" "$run/$(last_file)"
   stub_set STUB_DIALOG=auth
-  WATCH=4 kitx step "permission-claude@$ran" >"$T/step" 2>&1
+  WATCH=8 kitx step "permission-claude@$ran" >"$T/step" 2>&1
   expect_line "login error: the step is fail agent-error" "^step: permission-claude@$ran fail agent-error$" "$T/step"
   expect_line "login error: the log names the line" "the agent shows an error: Error: Authentication error" "$run/$(last_file)"
   stub_set STUB_DIALOG=authtext
