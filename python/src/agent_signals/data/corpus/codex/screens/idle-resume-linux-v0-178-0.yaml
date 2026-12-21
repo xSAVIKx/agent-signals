@@ -1,0 +1,17 @@
+schema: 1
+agent: codex
+agent_version: 0.178.0
+measured: 2026-12-19
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: measured-edited
+edits:
+  - the kit scrubbed the paths (home folder to ~, work folder to /work/example)
+  - the kit removed the blank lines at the end; this tool added them back to 40 lines
+description: >-
+  The screen "before stop" of the kit step resume-codex@tmux (kit 0.31.0, home fixture with the fake model of the kit, linux Debian GNU/Linux 13 (trixie) x86_64).
+  The screen was saved by the kit after its own check of the state. It stands for 3 screens
+  (2 different texts) of the same agent version, OS, state and step kind in the fixture run.
+expect:
+  state: IDLE
+facts: [113]
