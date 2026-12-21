@@ -286,6 +286,51 @@ kill -TERM "$wpid"
 wait "$wpid"
 expect_code "small limit: the watch exits 0" 0 $?
 
+# A small watch limit and many new folders in the top folder, as other
+# programs make them in /tmp: they do not use all the watches that stay.
+# A new work folder that comes after them still gets a watch.
+rm -rf "$T/lw/top"/* "$T/lw/work/sess"
+python3 -I "$watch" --out "$T/f10.jsonl" --ready "$T/f10.ready" --watch-limit 16 \
+  --top "$T/lw/top" "$T/lw/work" "$T/lw/home" &
+wpid=$!
+bg_pid "$wpid"
+wait_file "$T/f10.ready" || fail "busy top: the ready file is written" "no file"
+f=$T/f10.jsonl
+_k=0
+while [ "$_k" -lt 6 ]; do
+  mkdir "$T/lw/top/t$_k"
+  _k=$((_k + 1))
+done
+check_has "busy top: the last new top folder" "$f" create "$T/lw/top/t5"
+mkdir "$T/lw/work/sess"
+check_has "busy top: a new work folder" "$f" create "$T/lw/work/sess"
+echo x >"$T/lw/work/sess/a.txt"
+check_has "busy top: a file in the new work folder" "$f" create "$T/lw/work/sess/a.txt"
+kill -TERM "$wpid"
+wait "$wpid"
+expect_code "busy top: the watch exits 0" 0 $?
+
+# A DIR below the top folder that comes later, in a folder that moves in:
+# the moved folder is on the path to the DIR, and the DIR is a DIR, so
+# both get watches from the full limit. The first walk uses 14 of 16
+# watches, and the limit of the other folders is 15.
+rm -rf "$T/lw/top"/* "$T/mv"
+mkdir -p "$T/mv/bundle/work"
+python3 -I "$watch" --out "$T/f11.jsonl" --ready "$T/f11.ready" --watch-limit 16 \
+  --top "$T/lw/top" "$T/lw/top/bundle/work" "$T/lw/home" &
+wpid=$!
+bg_pid "$wpid"
+wait_file "$T/f11.ready" || fail "DIR moves in: the ready file is written" "no file"
+f=$T/f11.jsonl
+mv "$T/mv/bundle" "$T/lw/top/bundle"
+check_has "DIR moves in: the moved folder" "$f" create "$T/lw/top/bundle"
+echo x >"$T/lw/top/bundle/work/a.txt"
+check_has "DIR moves in: a file in the DIR" "$f" create "$T/lw/top/bundle/work/a.txt"
+kill -TERM "$wpid"
+wait "$wpid"
+expect_code "DIR moves in: the watch exits 0" 0 $?
+rm -rf "$T/mv" "$T/lw/top/bundle"
+
 # A large hidden folder of another program does not use the watches of
 # the agent folders. .vscode-server comes after .claude in the alphabet,
 # and .aaa-big before it: the agent folders are walked first in all cases.

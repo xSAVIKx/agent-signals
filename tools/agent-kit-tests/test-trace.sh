@@ -1,4 +1,5 @@
 # shellcheck shell=sh
+# shellcheck disable=SC2154 # _fail comes from lib.sh.
 # The command "kit trace" (probes/agent/trace.sh): the recorders, the step,
 # the build and the scrub, with the stub agent. Linux only.
 . "${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}/tools/agent-kit-tests/lib.sh"
@@ -409,9 +410,26 @@ done
 (KIT_TRACE_WATCH_LIMIT=64 && export KIT_TRACE_WATCH_LIMIT && kitr trace permission-claude@tmux) >"$T/t10" 2>&1
 trace_code "real home, small limit: exit 0" 0 $? "$T/t10"
 j=$run/traces/02-permission-claude@tmux/trace.json
+# The fail flag of the cases before, so that the dump below shows only a
+# failure of these cases.
+_fail_before=$_fail
+_fail=0
 want "real home, small limit: files_limit is true" "$j" 'd["meta"]["files_limit"] is True'
 want "real home, small limit: the file of the stub in WORK" "$j" '"WORK/stub-work.txt" in d["summary"]["files"]["work"]'
 want "real home, small limit: a file in ~/.claude" "$j" 'any(p.startswith("~/.claude/") for p in d["summary"]["files"]["home"])'
+# After a failure of these cases: the file summary and the file events,
+# for the log.
+_fail_here=$_fail
+[ "$_fail_before" = 0 ] || _fail=1
+if [ "$_fail_here" != 0 ]; then
+  python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print("  files| %s" % json.dumps(d["summary"]["files"]))
+for e in d["events"]:
+    if e["kind"] in ("create", "write", "delete", "move", "limit", "overflow", "mark"):
+        print("  event| %s" % json.dumps(e))' "$j" 2>/dev/null | head -n 80
+fi
 
 # A throwaway home: the mode none. The step needs a login, so it skips
 # with exit 0.

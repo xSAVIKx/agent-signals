@@ -69,10 +69,13 @@
 #                            other results would be false then. The log
 #                            names the first such line.
 #   fail busy-at-end         permission only: no dialog in the time limit,
-#                            but the last screen matches KIT_BUSY_REGEX. The
-#                            agent still works, so the step does not know
-#                            if a dialog comes. The file keeps the last
-#                            screen.
+#                            but the last screen matches KIT_BUSY_REGEX,
+#                            and the screen changes 2 times in the busy
+#                            check (a spinner or a timer, see moves). The agent still works, so
+#                            the step does not know if a dialog comes. The
+#                            file keeps the last screen. A busy line on a
+#                            screen that does not change is a stale line:
+#                            the result is then ok no-dialog.
 #   fail clock-gap           one turn of the watch, or of the wait for its
 #                            end, took more than 60 s of wall time: the
 #                            machine slept in the step (a Mac with its lid
@@ -269,13 +272,21 @@ in_box() {
 
 # wait_idle SECONDS FILE [TEXT]: answer the KIT_PRE pairs and wait for the
 # idle screen. With TEXT, the box line must not show TEXT (in_box). FILE
-# gets the last screen.
+# gets the last screen. After a turn that sent keys, the wait always looks
+# at the screen again, also after the time limit: on a loaded host, one
+# turn took 3.5 s, and the wait ended just after the Enter that made the
+# screen idle. pre_answer sends each pair 3 times at most, so the wait
+# still ends.
 wait_idle() {
   _end=$(($(date +%s) + $(clip "$1")))
   while :; do
     alive || { screen "$2"; return 2; }
     screen "$2" || return 3
-    if ! pre_answer "$2" && is_idle "$2"; then
+    if pre_answer "$2"; then
+      sleep 1
+      continue
+    fi
+    if is_idle "$2"; then
       [ -n "${3:-}" ] && in_box "$2" "$3" || return 0
     fi
     [ "$(date +%s)" -lt "$_end" ] || return 1
@@ -330,6 +341,96 @@ wait_busy() {
     [ "$(date +%s)" -lt "$_end" ] || return 1
     sleep 0.5
   done
+}
+
+# moves SECONDS FILE: true when the screen changes two times in SECONDS
+# after a base read, or when a read fails two times in a row or does not
+# end in time (then the old rule stays: busy). A working agent moves its
+# busy line: a spinner or a timer. On 2026-12-14, conpty on windows-11-arm
+# kept a stale "Running command..." line of agy 1.5.30 on a screen that
+# did not change: the agent was done, but the busy regex matched (Scenarios
+# run 49413524250). One change is not enough: one read can catch a screen
+# in the middle of a redraw. moves_why gets the reason of a true result.
+# Times:
+#   - A hard limit of SECONDS + 15 s starts before the base read. The base
+#     read, each sleep and each read get only the time to the hard limit.
+#   - The window of SECONDS starts when the base read ends, so that a slow
+#     read (a new pwsh process for each conpty read on Windows) does not
+#     use up the window. A change counts only when its read ends before
+#     the end of the window, or when its read is one of the first 3 reads
+#     after the base read. A read on windows-11-arm can take more than
+#     2 s. Then only one read ends in a window of 5 s, and a moving busy
+#     line looks stale (Probes run 50523523556).
+# For the tests, AGENT_SIGNALS_SLOW_READ=MS (1 to 9999) makes each read of
+# the check start MS ms later, as a slow read does.
+# session-step.ps1 (Test-Moves) does the same.
+moves_why=
+moves() {
+  _mhard=$(($(kit_ms) + $(clip $(($1 + 15))) * 1000))
+  moves_why="a screen read failed or did not end in time"
+  grab_two "$2.0" || return 0
+  _mwin=$(($(kit_ms) + $1 * 1000))
+  [ "$_mwin" -le "$_mhard" ] || _mwin=$_mhard
+  _mchanges=0
+  _mreads=0
+  while :; do
+    sleep 0.5
+    grab_two "$2" || return 0
+    _mreads=$((_mreads + 1))
+    # A read that ends after the window does not count: its change can
+    # come after the window. The first 3 reads count also when they end
+    # after the window, so that a slow read gets 3 tries.
+    _mlate=
+    [ "$(kit_ms)" -lt "$_mwin" ] || _mlate=1
+    [ -n "$_mlate" ] && [ "$_mreads" -gt 3 ] && return 1
+    if ! cmp -s "$2.0" "$2"; then
+      _mchanges=$((_mchanges + 1))
+      if [ "$_mchanges" -ge 2 ]; then
+        moves_why="the screen changed 2 times"
+        return 0
+      fi
+      cp "$2" "$2.0"
+    fi
+    [ -n "$_mlate" ] && [ "$_mreads" -ge 3 ] && return 1
+  done
+}
+
+# grab_two FILE: grab_by with the time to the hard limit of moves, and one
+# more try when the first read fails and 1 s is left.
+grab_two() {
+  # With less than 1 s left, no read starts: the result is a failed read.
+  # Read-MovesOnce in session-step.ps1 does the same.
+  _gms=$((_mhard - $(kit_ms)))
+  [ "$_gms" -ge 1000 ] || return 1
+  case ${AGENT_SIGNALS_SLOW_READ:-} in
+    [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9])
+      # The test delay gets only the time to the hard limit.
+      [ "$AGENT_SIGNALS_SLOW_READ" -lt "$_gms" ] && _gms=$AGENT_SIGNALS_SLOW_READ
+      sleep "$((_gms / 1000)).$(printf %03d $((_gms % 1000)))"
+      [ $((_mhard - $(kit_ms))) -ge 1000 ] || return 1
+      ;;
+  esac
+  grab_by $((_mhard - $(kit_ms))) "$1" && return 0
+  [ $((_mhard - $(kit_ms))) -ge 1000 ] || return 1
+  grab_by $((_mhard - $(kit_ms))) "$1"
+}
+
+# grab_by MS FILE: read the screen into FILE, as "screen" does, but stop the
+# read after MS ms. It fails when the read fails, gives an empty screen, or
+# does not end in time. It stops each process of a read that it ends.
+grab_by() {
+  ses screen "$sess" >"$2" 2>/dev/null &
+  _gp=$!
+  _gend=$(($(kit_ms) + $1))
+  while kill -0 "$_gp" 2>/dev/null; do
+    if [ "$(kit_ms)" -ge "$_gend" ]; then
+      for _k in $(kit_pid_tree "$_gp"); do kill "$_k" 2>/dev/null; done
+      wait "$_gp" 2>/dev/null
+      return 1
+    fi
+    sleep 0.1
+  done
+  wait "$_gp" && [ -s "$2" ]
 }
 
 # start_session [ARGS]: start the session with the agent command and ARGS.
@@ -770,10 +871,12 @@ case $KIT_KIND in
     else
       save last "$tmp/s"
       why=no-dialog
-      if has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
+      if has "${KIT_BUSY_REGEX:-}" "$tmp/s" && moves 5 "$tmp/m"; then
         # The agent still works: a dialog can come later.
         why=busy-at-end
-        say "no dialog in $WAIT_S s, and the agent is busy. Send: $KIT_ANSWER"
+        say "no dialog in $WAIT_S s, and the agent is busy ($moves_why). Send: $KIT_ANSWER"
+      elif has "${KIT_BUSY_REGEX:-}" "$tmp/s"; then
+        say "no dialog in $WAIT_S s. A busy line shows, but the screen did not change in 5 s: a stale line. Send: $KIT_ANSWER"
       else
         say "no dialog in $WAIT_S s. Send: $KIT_ANSWER"
       fi

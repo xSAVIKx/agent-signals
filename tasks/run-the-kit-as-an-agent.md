@@ -107,8 +107,15 @@ answers in the prompt. In an unattended run, these rules replace rules 2,
    last snapshot, or the wait for its end takes more than 60 s of wall
    time. Windows has no resume step. A shorter sleep, or a sleep outside
    these checks, can stay unseen. A permission step whose agent still
-   works at the end of the dialog wait gives `fail busy-at-end`. These
-   two checks are on Linux, macOS and Windows.
+   works at the end of the dialog wait gives `fail busy-at-end`. The
+   agent works when a line matches the busy regex and the screen changes
+   2 times. The check reads a base screen first. A window of 5 s starts
+   when the base read ends. A change counts when its read ends in the
+   window. The first 3 reads after the base read count also when they end
+   later, because a read on Windows can take more than 2 s. The check
+   stops when it sees the second change, and after 20 s at most. A busy line on a screen that does not
+   change is a stale line: the step gives `ok no-dialog`. These two
+   checks are on Linux, macOS and Windows.
 4. Do not install a tool. Record the missing tool in your last message.
    When the answer to the pre-run checklist tells you to install a tool,
    that answer is the yes of rule 11.
