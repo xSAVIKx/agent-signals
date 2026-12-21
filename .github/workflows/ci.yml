@@ -138,6 +138,8 @@ jobs:
         run: sh tools/test-probe-lib.sh
       - name: Trace issues test
         run: sh tools/test-trace-issues.sh
+      - name: Version drift script test
+        run: sh tools/test-version-drift.sh
       - name: Screen import test
         run: sh tools/test-import-run-screens.sh
       - name: Corpus release archive test
