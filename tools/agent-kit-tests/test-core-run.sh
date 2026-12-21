@@ -43,7 +43,7 @@ expect_line "the manifest has the kit version" '^meta	kit	' "$run/manifest.tsv"
 expect_no_line "the manifest has no host name" "$(hostname 2>/dev/null || uname -n)" "$run/manifest.tsv"
 
 # The probe step, with no stdin.
-(cd "$D" && export HOME=$H PATH=$P && kit step probe@none </dev/null) >"$T/step" 2>&1
+(cd "$D" && export HOME=$H PATH=$P AGENT_SIGNALS_RUN="$run" && kit step probe@none </dev/null) >"$T/step" 2>&1
 expect_code "kit step probe@none exits 0" 0 $?
 expect_line "kit step prints the result line" '^step: probe@none ok$' "$T/step"
 expect_file "the step wrote 01-probe@none.txt" "$run/01-probe@none.txt"
@@ -76,7 +76,7 @@ sleep 30 &
 holder=$!
 ln -s "$holder" "$run/.step.lock"
 lines=$(grep -c '^step' "$run/manifest.tsv")
-(cd "$D" && export HOME=$H PATH=$P && kit step probe@none </dev/null) >"$T/out" 2>&1
+(cd "$D" && export HOME=$H PATH=$P AGENT_SIGNALS_RUN="$run" && kit step probe@none </dev/null) >"$T/out" 2>&1
 expect_code "a step while another step runs is bad use" 2 $?
 expect_line "the refusal names the other step" 'another kit step runs in this run' "$T/out"
 if [ "$(grep -c '^step' "$run/manifest.tsv")" = "$lines" ]; then pass "the refused step adds no manifest line"; else fail "the refused step adds no manifest line" "$(cat "$run/manifest.tsv")"; fi
@@ -87,23 +87,23 @@ wait "$holder" 2>/dev/null
 sleep 30 &
 holder=$!
 echo "$holder" >"$run/.step.script"
-(cd "$D" && HOME=$H PATH=$P kit step probe@none </dev/null) >"$T/out" 2>&1
+(cd "$D" && HOME=$H PATH=$P AGENT_SIGNALS_RUN=$run kit step probe@none </dev/null) >"$T/out" 2>&1
 expect_code "a stale lock with a running step script is bad use" 2 $?
 kill "$holder" 2>/dev/null
 wait "$holder" 2>/dev/null
 # The lock of a step that ended without its cleanup (kill -9) is stale.
-(cd "$D" && export HOME=$H PATH=$P && kit step probe@none </dev/null) >"$T/out" 2>&1
+(cd "$D" && export HOME=$H PATH=$P AGENT_SIGNALS_RUN="$run" && kit step probe@none </dev/null) >"$T/out" 2>&1
 expect_code "a stale lock does not stop a step" 0 $?
 if [ -e "$run/.step.lock" ] || [ -L "$run/.step.lock" ]; then fail "the step deletes its lock" "$(ls -la "$run")"; else pass "the step deletes its lock"; fi
 if [ -e "$run/.step.script" ]; then fail "the step deletes its script pid file" "it stays"; else pass "the step deletes its script pid file"; fi
 
 # Bad use.
-(cd "$D" && kit step no-such@none) >"$T/out" 2>&1
+(cd "$D" && AGENT_SIGNALS_RUN=$run kit step no-such@none) >"$T/out" 2>&1
 expect_code "an unknown step is bad use" 2 $?
-(cd "$D" && kit step probe@tmux) >"$T/out" 2>&1
+(cd "$D" && AGENT_SIGNALS_RUN=$run kit step probe@tmux) >"$T/out" 2>&1
 expect_code "a backend that the step does not have is bad use" 2 $?
 if [ "$(uname -s)" != Darwin ]; then
-  (cd "$D" && kit step terminals@none) >"$T/out" 2>&1
+  (cd "$D" && AGENT_SIGNALS_RUN=$run kit step terminals@none) >"$T/out" 2>&1
   expect_code "the terminal probe on Linux is bad use" 2 $?
 fi
 (cd "$T" && export AGENT_SIGNALS_RUN="$T/none" && kit step probe@none) >"$T/out" 2>&1
