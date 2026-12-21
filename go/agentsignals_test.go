@@ -2,10 +2,12 @@ package agentsignals
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -38,6 +40,40 @@ func TestScreensLoadAll(t *testing.T) {
 		}
 		if s.Expect.State == "" || s.AgentVersion == "" || s.Measured == "" {
 			t.Errorf("%s/%s lacks a required field: %+v", s.Agent, s.Slug, s)
+		}
+	}
+}
+
+// Each field of the schema needs a field in screenFile and in Screen. A field
+// that is only in the schema is lost for a Go program, with no error.
+func TestEverySchemaFieldIsRead(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "schema", "screen.schema.json"))
+	if err != nil {
+		t.Skip("the schema of the repository is not available")
+	}
+	var schema struct {
+		Properties map[string]any `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if len(schema.Properties) == 0 {
+		t.Fatal("the schema has no properties")
+	}
+	fields := map[string]string{}
+	file := reflect.TypeOf(screenFile{})
+	for i := range file.NumField() {
+		fields[file.Field(i).Tag.Get("yaml")] = file.Field(i).Name
+	}
+	screen := reflect.TypeOf(Screen{})
+	for name := range schema.Properties {
+		field, ok := fields[name]
+		if !ok {
+			t.Errorf("screenFile does not read %q", name)
+			continue
+		}
+		if _, ok := screen.FieldByName(field); !ok && name != "schema" {
+			t.Errorf("Screen has no field %s for %q", field, name)
 		}
 	}
 }
