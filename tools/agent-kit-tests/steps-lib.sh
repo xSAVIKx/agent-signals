@@ -49,7 +49,7 @@ mkdir -m 0700 "$D"
 # and the newest run of the kit folder is then not the run of this file.
 kitx() {
   (cd "$D" && HOME=$H PATH="$B:$PATH" AGENT_SIGNALS_WATCH=${WATCH:-10} \
-    AGENT_SIGNALS_RUN=$(head -n 1 .agent-signals-run 2>/dev/null) \
+    AGENT_SIGNALS_RUN=${AGENT_SIGNALS_RUN:-$(head -n 1 .agent-signals-run 2>/dev/null)} \
     KITSH=${KITSH:-$ROOT/probes/agent/kit.sh} "$T/orch/claude" "$@" </dev/null)
 }
 
