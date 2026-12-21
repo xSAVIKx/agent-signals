@@ -167,6 +167,7 @@ foreach ($e in $edits) {
 }
 $j = [ordered]@{
     kit = $version; os = $os.Os; cpu = $os.Cpu; os_version = $os.Version; home = $homeMode
+    machine = (Get-KitMeta $run 'machine')
     unattended = ((Get-KitMeta $run 'unattended') -eq 'yes')
     skip_agents = @(Get-KitMetaAll $run 'skip_agent')
     start = $start; end = $end; orchestrator = $orch; steps = $sl; edits = $el

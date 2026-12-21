@@ -15,8 +15,10 @@
 #
 # The run folder holds manifest.tsv. Its first lines are the facts of the
 # run, one "meta<tab>KEY<tab>VALUE" line each: kit, os, os_version, cpu,
-# home, unattended, orchestrator, start, and on macOS in an unattended run
-# awake (kit_awake in lib.sh: caffeinate, or why the kit cannot use it).
+# home, machine, unattended, orchestrator, start, and on macOS in an
+# unattended run awake (kit_awake in lib.sh: caffeinate, or why the kit
+# cannot use it). The machine is "ci" on a GitHub Actions runner
+# (GITHUB_ACTIONS=true), else "real".
 # With --unattended, no person
 # watches the run: "kit plan" and "kit step" skip each step that needs the
 # operator or the screen of the operator, with the reason "unattended".
@@ -87,6 +89,7 @@ chmod 700 "$run"
   printf 'meta\tos_version\t%s\n' "$(kit_os_version | tr '\t' ' ')"
   printf 'meta\tcpu\t%s\n' "$(kit_cpu)"
   printf 'meta\thome\t%s\n' "$home"
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then printf 'meta\tmachine\tci\n'; else printf 'meta\tmachine\treal\n'; fi
   printf 'meta\tunattended\t%s\n' "$unattended"
   printf 'meta\torchestrator\t%s\n' "$(kit_orchestrator)"
   printf 'meta\tstart\t%s\n' "$(kit_now)"

@@ -98,6 +98,7 @@ New-TextFile $steps ((@(
             "ended-claude`tpermission`t$common`tnothing`tno-such-text`tEscape`t-`tthe agent ends`t-"
             "norecords-agy`tpermission`t$($common -replace '^claude', 'agy')`twrite`tDo you want to create`tEscape`t-`tno file changes`t-"
             "busyend-claude`tpermission`tclaude`tconpty,psmux`twindows`tlogin`tturns:1`t-`t^stub idle`$`tesc to interrupt`t^Do you want to create`tbusy`tDo you want to create`tEscape`t-`tthe agent is busy at the end`t-"
+            "stalebusy-claude`tpermission`tclaude`tconpty,psmux`twindows`tlogin`tturns:1`t-`t^stub idle`$`tesc to interrupt`t^Do you want to create`tstale`tDo you want to create`tEscape`t-`ta stale busy line at the end`t-"
             "real-session-claude`treal-session`tclaude`toperator`twindows`toperator`tnone`t-`t-`t-`t-`t-`t-`t-`t-`tthe real session`t-"
         ) -join "`n") + "`n")
 $env:KIT_STEPS = $steps
@@ -309,6 +310,28 @@ try {
         # On a failure, show the result and the log of the step, so that the
         # CI log tells why.
         if (-not (Select-String -LiteralPath $f -Pattern '^result: fail busy-at-end$' -Quiet)) { Show-StepLog $f }
+
+        # test_busy_slow_read: each screen read of the busy check starts 2 s
+        # later. Conpty reads on windows-11-arm took more than 2 s (Probes
+        # run 50523523556). The busy line moves, so the step is still
+        # busy-at-end.
+        $env:AGENT_SIGNALS_SLOW_READ = '2000'
+        try { Expect-Kit "${b}: slow read: the step exits 1" 1 'step' "busyend-claude@$b" }
+        finally { Remove-Item Env:\AGENT_SIGNALS_SLOW_READ -ErrorAction SilentlyContinue }
+        Expect-Line "${b}: slow read: the step is fail busy-at-end" "^step: busyend-claude@$b fail busy-at-end$" $out
+        $f = Get-StepFile "*-busyend-claude@$b.txt"
+        Expect-Line "${b}: slow read: the log names 2 screen changes" 'the agent is busy \(the screen changed 2 times\)$' $f
+        if (-not (Select-String -LiteralPath $f -Pattern '^result: fail busy-at-end$' -Quiet)) { Show-StepLog $f }
+
+        # test_stale_busy_line: no dialog, and the last screen shows the
+        # busy text, but the screen does not change. That is a stale line,
+        # as agy 1.5.30 left under conpty on windows-11-arm (Scenarios run
+        # 49413524250): the step is ok no-dialog.
+        Expect-Kit "${b}: stale busy line: the step exits 0" 0 'step' "stalebusy-claude@$b"
+        Expect-Line "${b}: stale busy line: the step is ok no-dialog" "^step: stalebusy-claude@$b ok no-dialog$" $out
+        $f = Get-StepFile "*-stalebusy-claude@$b.txt"
+        Expect-Line "${b}: stale busy line: the log names the stale line" 'the screen did not change in 5 s: a stale line$' $f
+        if (-not (Select-String -LiteralPath $f -Pattern '^result: ok no-dialog$' -Quiet)) { Show-StepLog $f }
 
         # test_clock_gap: the first turn of the watch at 2 s of counted time
         # takes 600 s more wall time. The step fails with clock-gap and
