@@ -132,6 +132,11 @@ jobs:
           git diff --exit-code
           out="$(git status --porcelain)"
           if [ -n "$out" ]; then echo "$out"; exit 1; fi
+      - name: Check command test
+        run: sh tools/test-check.sh
+      # The full test needs a real agent with a login.
+      - name: Orchestrator test, its self-test
+        run: sh tools/test-orchestrator.sh --self-test
       - name: Scrub test
         run: sh tools/test-scrub.sh
       - name: Probe library test

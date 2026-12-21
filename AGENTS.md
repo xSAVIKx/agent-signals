@@ -45,12 +45,13 @@ Each job has a task file. Follow the task file step by step.
 
 ## Checks before a commit
 
-1. `cd tools && go test ./... && go run ./cmd/validate ..`
-2. `sh tools/sync-go-data.sh`, then `cd go && go test ./...`
-   and `pytest python` in a virtual environment with `pip install -e "python[test]"`.
-   The sync script also makes the copy for the Python library.
-3. `shellcheck --severity=warning` on each changed `.sh` file.
-4. `sh tools/test-scrub.sh` when the scrub changed.
-5. `sh tools/kit-repeat.sh -n 3` when a change can make a kit step flaky.
+1. `sh tools/check.sh`. It makes the data copies for the Go and the Python
+   library, runs the checks of the CI workflow, and prints one line for
+   each check. Give one or more names to run only these checks, for
+   example `sh tools/check.sh go-tools validate`. A line with `skip` names
+   a tool that this machine does not have. CI runs that check.
+2. `sh tools/test-agent-kit.sh FILE ...` for a change in `probes/agent/`,
+   with the files of `tools/agent-kit-tests/` for that part.
+3. `sh tools/kit-repeat.sh -n 3` when a change can make a kit step flaky.
    It runs the fixture steps 3 times and names each step whose result
    changes.
