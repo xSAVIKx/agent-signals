@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -26,6 +27,21 @@ func fixtureBuilder(t *testing.T) *builder {
 	}
 	b.pagesBy["docs/demo.md"] = "docs/demo.html"
 	return b
+}
+
+// buildOnce builds the site of this repository one time for all tests. One
+// build takes some seconds, and it is the same for each test.
+var buildOnce = sync.OnceValues(func() ([]File, error) { return Build("../../..") })
+
+// realSite gives the files of the site of this repository. The tests share
+// them, so a test must not change them.
+func realSite(t *testing.T) []File {
+	t.Helper()
+	files, err := buildOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // TestEachSchemaAgentHasAName reads the agent list of the screen schema. Each
@@ -225,10 +241,7 @@ var preText = regexp.MustCompile(`(?s)<pre class="screen-text"[^>]*>\n(.*?)</pre
 // TestScreenPagesKeepTheBytes checks every screen of the real corpus: the
 // <pre> element, once unescaped, holds the exact bytes of the .screen file.
 func TestScreenPagesKeepTheBytes(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	byPath := map[string][]byte{}
 	for _, f := range files {
 		byPath[f.Path] = f.Data
@@ -284,10 +297,7 @@ var (
 // TestSitePages checks each page of the real site: one h1, no skipped
 // heading level, and each internal link goes to a file and an ID that exist.
 func TestSitePages(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	ids := map[string]map[string]bool{}
 	for _, f := range files {
 		if strings.HasSuffix(f.Path, ".html") {
@@ -349,10 +359,7 @@ func TestSitePages(t *testing.T) {
 }
 
 func TestBuildIsDeterministic(t *testing.T) {
-	a, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := realSite(t)
 	b, err := Build("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -415,13 +422,27 @@ func TestWriteRefusesAForeignFolder(t *testing.T) {
 	}
 }
 
+// TestWriteKeepsTheOldSiteWhenTheBuildFails gives Write an old output folder
+// and a root that is not the repository.
+func TestWriteKeepsTheOldSiteWhenTheBuildFails(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{marker, "index.html"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Write(t.TempDir(), dir); err == nil {
+		t.Fatal("Write built a site from an empty folder")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
+		t.Errorf("the failed build deleted the old site: %v", err)
+	}
+}
+
 // TestReleasesPage checks that the releases page gives the tag of each
 // package from the manifest, and that each changelog has a page.
 func TestReleasesPage(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	byPath := map[string][]byte{}
 	for _, f := range files {
 		byPath[f.Path] = f.Data
@@ -457,10 +478,7 @@ var (
 // keyboard can reach and that has a name. The names on one page differ, so
 // that a screen reader user can tell the frames apart.
 func TestTablesAndPreScrollInANamedRegion(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	for _, f := range files {
 		if !strings.HasSuffix(f.Path, ".html") {
 			continue
@@ -492,10 +510,7 @@ func TestTablesAndPreScrollInANamedRegion(t *testing.T) {
 // who it is for and how to use it before the cards, and that it shows each
 // README section once.
 func TestHomePageOrder(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	var home string
 	for _, f := range files {
 		if f.Path == "index.html" {
@@ -525,10 +540,7 @@ var llmsLink = regexp.MustCompile(`\]\((https://[^)]+)\)`)
 // bytes of its source, and corpus.json and facts.json hold every screen
 // and every fact.
 func TestMachineOutputs(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	byPath := map[string][]byte{}
 	for _, f := range files {
 		byPath[f.Path] = f.Data
@@ -678,10 +690,7 @@ func TestCorpusVersion(t *testing.T) {
 // TestVersionInOutputs checks the corpus version in the footer, in
 // corpus.json and in facts.json.
 func TestVersionInOutputs(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	want, err := CorpusVersion("../../..")
 	if err != nil {
 		t.Fatal(err)

@@ -129,10 +129,6 @@ func Build(root string) ([]File, error) {
 // Write builds the site and writes it to out. It refuses to delete a folder
 // that is not the output of an earlier build.
 func Write(root, out string) (int, error) {
-	files, err := Build(root)
-	if err != nil {
-		return 0, err
-	}
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return 0, err
@@ -144,15 +140,26 @@ func Write(root, out string) (int, error) {
 	if rel, err := filepath.Rel(absOut, absRoot); err == nil && !strings.HasPrefix(rel, "..") {
 		return 0, fmt.Errorf("the output folder %s holds the repository; use a new folder", out)
 	}
+	old := false
 	if entries, err := os.ReadDir(absOut); err == nil && len(entries) > 0 {
 		if _, err := os.Stat(filepath.Join(absOut, marker)); err != nil {
 			return 0, fmt.Errorf("the output folder %s is not empty and has no %s; remove it first", out, marker)
 		}
+		old = true
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
+	// The build runs after the checks of the folder, because it takes some
+	// seconds, and before the delete, so that a failed build keeps the old
+	// output.
+	files, err := Build(root)
+	if err != nil {
+		return 0, err
+	}
+	if old {
 		if err := os.RemoveAll(absOut); err != nil {
 			return 0, err
 		}
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, err
 	}
 	for _, f := range files {
 		p := filepath.Join(absOut, filepath.FromSlash(f.Path))

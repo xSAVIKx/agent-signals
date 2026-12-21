@@ -163,10 +163,7 @@ var (
 // shows, each filter value is an option of its facet, and the corpus page
 // and the home page link to the matrix.
 func TestMatrixOfTheRealSite(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	byPath := map[string]string{}
 	for _, f := range files {
 		byPath[f.Path] = string(f.Data)
