@@ -125,6 +125,28 @@ def test_yaml_keeps_strings() -> None:
     }
 
 
+def test_both_yaml_loaders_give_the_same_corpus() -> None:
+    # PyYAML has no CSafeLoader on a platform without libyaml. The loader then
+    # uses SafeLoader, and the screens must stay the same.
+    code = (
+        "import hashlib, sys, yaml\n"
+        "if sys.argv[1] == 'python': del yaml.CSafeLoader\n"
+        "import agent_signals as a\n"
+        "assert issubclass(a._Loader, yaml.SafeLoader) == (sys.argv[1] == 'python')\n"
+        "doc = (a.screens(), a.facts(), [a.coverage(n) for n in a.agents()])\n"
+        "print(hashlib.sha256(repr(doc).encode()).hexdigest())\n"
+    )
+    if not yaml.__with_libyaml__:
+        pytest.skip("this PyYAML has no C loader")
+    got = [
+        subprocess.run(
+            [sys.executable, "-c", code, name], capture_output=True, text=True, check=True
+        ).stdout
+        for name in ("c", "python")
+    ]
+    assert got[0] == got[1]
+
+
 def test_box_text_none_and_pinned() -> None:
     assert agent_signals.screen("claude", "after-deny-v2-1-309").expect.box_text is None
     typed = agent_signals.screen("claude", "typed-v2-1-309")
