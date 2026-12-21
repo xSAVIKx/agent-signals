@@ -58,12 +58,14 @@ scrub the decoded text of each event, and encodes the result again:
         tracking), the sequences with a < = > or ? prefix other than the
         ones above (keyboard modes, queries), the other private modes,
         the reset of a mode other than LNM, the set of mode 2 or 12,
-        DECSCUSR " q", DECRQM "$p", DECSCA '"q', the bell volumes
+        DECSCUSR " q", DECRQM "$p", DECSCA 0 and 2 '"q', the bell volumes
         " t" and " u", the character sets, and the other ESC sequences.
       - Refused: IRM 4 h and each other set of a mode that is not
         listed above; the private modes DECCOLM 3 (set or reset),
         DECOM 6, reverse wrap 45 and 1045, and DECLRMM 69 (set);
-        XTWINOPS 4 t and 8 t; each other CSI final byte (for example
+        XTWINOPS 4 t and 8 t; DECSCA 1 '"q' (protected cells);
+        XTRESTORE ? r; REP b with a count larger than the screen; each
+        other CSI final byte (for example
         TBC g, CTC W, SIMD ^); each other CSI with intermediate bytes
         (for example SL " @", SR " A", DECIC "'}", DECDC "'~", DECFRA
         "$x", DECCRA "$v", DECSTR "!p"); a CSI with parameters that the
@@ -184,7 +186,7 @@ CSI_PARTS = re.compile(r"([<=>?]?)([0-9:;]*)([ -/]*)")
 # DSR, DECLL, DECREQTPARM, and CPR.
 CSI_HARMLESS = "cimnqxR"
 # The sequences with intermediate bytes that do not change a cell or the
-# cursor: DECSCUSR, DECRQM, DECSCA, and the bell volumes.
+# cursor: DECSCUSR, DECRQM, DECSCA (0 and 2), and the bell volumes.
 CSI_INTER_OK = (" q", "$p", "?$p", "\"q", " t", " u")
 # The private modes that the model does not model and that move cells:
 # DECOM 6, reverse wrap 45 and 1045, DECLRMM 69. DECCOLM 3 is refused
@@ -390,6 +392,15 @@ class Screen:
         self.x = min(max(self.x, 0), self.cols - 1)
         self.y = min(max(self.y, 0), self.rows - 1)
 
+    def restore(self, pos):
+        """Put the cursor on POS, a saved (x, y). A column one past the
+        last column stays: xterm restores the deferred wrap too."""
+        self.x, self.y = pos
+        wrap = self.x >= self.cols
+        self.clamp()
+        if wrap:
+            self.x = self.cols
+
     def scroll(self, n, up):
         for _ in range(min(n, self.rows)):
             if up:
@@ -451,7 +462,11 @@ class Screen:
             return
         prefix, body, inter = m.groups()
         if inter:
-            if prefix + inter + final not in CSI_INTER_OK and inter + final not in CSI_INTER_OK:
+            if inter + final == '"q' and body.strip("0;") not in ("", "2"):
+                # DECSCA 1 protects cells from DECSED and DECSEL. The
+                # model does not keep the protection of a cell.
+                self.refuse(what)
+            elif prefix + inter + final not in CSI_INTER_OK and inter + final not in CSI_INTER_OK:
                 self.refuse(what)
             return
         nums = []
@@ -466,6 +481,11 @@ class Screen:
         if prefix == "?" and final in "JK":
             # DECSED and DECSEL: the model erases as ED and EL.
             prefix = ""
+        if prefix == "?" and final == "r":
+            # XTRESTORE gives a private mode (auto wrap, for example) its
+            # saved value. The model does not save the modes.
+            self.refuse(what)
+            return
         if prefix:
             # Other sequences with < = > ?: keyboard modes, queries.
             return
@@ -494,8 +514,12 @@ class Screen:
             # Mouse highlight tracking, not SD.
             return
         if final == "b":
-            if self.last:
-                self.write(self.last * min(arg(0), self.cols * self.rows))
+            if mode > self.cols * self.rows:
+                # A longer run scrolls and moves the cursor more than the
+                # model writes.
+                self.refuse(what)
+            elif self.last:
+                self.write(self.last * arg(0))
             return
         if final in "IZ":
             for _ in range(min(arg(0), self.cols)):
@@ -580,7 +604,8 @@ class Screen:
             self.saved = (self.x, self.y)
             return
         elif final == "u":
-            self.x, self.y = self.saved
+            self.restore(self.saved)
+            return
         else:
             # Each other final byte: TBC g, CTC W, SIMD ^, the ECMA-48
             # sequences that xterm does not know, and the unknown ones.
@@ -599,8 +624,7 @@ class Screen:
                 if on:
                     self.saved = (self.x, self.y)
                 else:
-                    self.x, self.y = self.saved
-                    self.clamp()
+                    self.restore(self.saved)
             elif md == 3 or (on and md in PRIVATE_REFUSE):
                 self.refuse(what)
 
@@ -615,9 +639,7 @@ class Screen:
             grid, x, y = self.main
             self.main = None
             self.grid = grid
-            if cursor:
-                self.x, self.y = x, y
-            self.clamp()
+            self.restore((x, y) if cursor else (self.x, self.y))
             self.dirty.update(range(self.rows))
 
     def control(self, seq):
@@ -638,8 +660,7 @@ class Screen:
         elif seq == "\x1b7":
             self.saved = (self.x, self.y)
         elif seq == "\x1b8":
-            self.x, self.y = self.saved
-            self.clamp()
+            self.restore(self.saved)
         elif seq == "\x1bD":
             self.lf()
         elif seq == "\x1bE":

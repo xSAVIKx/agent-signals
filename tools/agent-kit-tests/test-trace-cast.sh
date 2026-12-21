@@ -794,6 +794,16 @@ cases = {
     "refuse-decbi": ["a" + E + "6"],
     "refuse-decfi": ["a" + E + "9"],
     "refuse-c1": ["a\u009b1mb"],
+    # Three cases of the review: protected cells, a restored mode, and a
+    # repeat count past the screen.
+    "refuse-decsca": [C + "1\"q/var/lib/" + C + "0\"q" + C + "?2JX" + C + "1;10Hprivate"],
+    "refuse-xtrestore": [C + "2;10Hprivate", C + "?7s" + C + "?7l" + C + "?7r" + C + "1;40HX/var/lib/"],
+    "refuse-rep-long": ["e" + C + "242b" + C + "s" + C + "6;14Hprivate" + C + "u /var/lib/"],
+    # A restored cursor keeps the deferred wrap: "/" goes on the next line.
+    "model-wrap-esc8": ["x" * 40 + E + "7" + C + "6;1H" + E + "8/var/lib/Z" + C + "Dprivate"],
+    "model-wrap-scorc": ["x" * 40 + C + "s" + C + "6;1H" + C + "u/var/lib/Z" + C + "Dprivate"],
+    "model-wrap-1048": ["x" * 40 + C + "?1048h" + C + "6;1H" + C + "?1048l/var/lib/Z" + C + "Dprivate"],
+    "model-wrap-1049": ["x" * 40 + C + "?1049h" + C + "6;1H" + C + "?1049l/var/lib/Z" + C + "Dprivate"],
     "model-ich": [C + "1;1H/var/lib/rivate", C + "1;10H" + C + "1@p"],
     "model-dch": [C + "1;1H/var/lib/pXrivate", C + "1;11H" + C + "1P"],
     "model-ech": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "1X"],
@@ -813,7 +823,7 @@ cases = {
     "model-1048": [C + "1;1H/var/lib/" + C + "?1048h" + C + "6;1HZ" + C + "?1048lprivate"],
     "model-decsel": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "?0K"],
     "pass-harmless": [
-        C + "1mhi" + C + "0m" + C + "?25l" + C + "?2004h" + C + "?2026h" + C + "2 q" + C + ">1u"
+        C + "1mhi" + C + "0m" + C + "?25l" + C + "?2004h" + C + "?2026h" + C + "2 q" + C + ">1u" + C + "0\"q" + C + "?7s"
         + C + "22;0t" + C + "6n" + C + "c" + C + "?2026$p" + C + "4l" + C + "12h" + C + "?1h" + C + "?25h"
         + E + "(B" + E + "7" + E + "8 ok\r\n"
     ],
