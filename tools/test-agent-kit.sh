@@ -75,8 +75,10 @@ tidy() {
   rmdir "$tmp"
 }
 # take FILE: make FILE, and fail when it exists. The shell makes the file
-# with O_EXCL (set -C). "mkdir" is not a safe lock: on a GitHub runner, two
-# workers made the same folder, and both had the exit code 0.
+# with O_EXCL (set -C). "mkdir" is not a safe lock: with the uutils mkdir
+# 0.10.0 of Ubuntu 26.04, 2 or 3 of 3 processes made the same folder with
+# exit code 0 in 85 of 600 tries. GNU mkdir 9.4, "ln -s" and "set -C" gave
+# 0 of 600 (measured 2026-12-21).
 take() { (set -C; : >"$1") 2>/dev/null; }
 
 # work FILE...: take the next file that no worker took, run it, and print
