@@ -5,6 +5,9 @@
 # when a case fails.
 # Run: sh tools/test-agent-kit.sh [FILE ...]
 # KIT_TEST_SHARD=I/N runs only file I, I+N, I+2N and so on of the list.
+# KIT_TEST_JOBS=N runs N files at the same time (1 to 9, the default is 1).
+# The tests sleep most of the time. The output of a file then comes in one
+# piece, when the file ends.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 if [ "$#" -eq 0 ]; then
@@ -21,12 +24,110 @@ case ${KIT_TEST_SHARD:-} in
     ;;
   *) echo "bad KIT_TEST_SHARD: $KIT_TEST_SHARD" >&2; exit 2 ;;
 esac
-fail=0
+jobs=${KIT_TEST_JOBS:-1}
+case $jobs in
+  [1-9]) ;;
+  *) echo "bad KIT_TEST_JOBS: $jobs" >&2; exit 2 ;;
+esac
+
+# The files of this shard go back into the arguments.
 k=0
-for t in "$@"; do
+n=$#
+while [ "$k" -lt "$n" ]; do
   k=$((k + 1))
-  [ $(((k - 1) % shard_n + 1)) -eq "$shard_i" ] || continue
-  echo "== $(basename "$t")"
-  ROOT=$root sh "$t" || fail=1
+  t=$1
+  shift
+  if [ $(((k - 1) % shard_n + 1)) -eq "$shard_i" ]; then set -- "$@" "$t"; fi
 done
+
+if [ "$jobs" = 1 ]; then
+  fail=0
+  for t in "$@"; do
+    echo "== $(basename "$t")"
+    ROOT=$root sh "$t" || fail=1
+  done
+  exit "$fail"
+fi
+
+# The files of the runner for the test file I: I.take (a folder, so that one
+# worker only gets the file), I.pid, I.out and I.rc.
+tmp=$(mktemp -d) || exit 1
+workers=
+# tidy: delete the files of the runner by their names, then the folder.
+tidy() {
+  i=0
+  while [ "$i" -lt "$total" ]; do
+    i=$((i + 1))
+    rm -f "$tmp/$i.pid" "$tmp/$i.out" "$tmp/$i.rc"
+    if [ -d "$tmp/$i.take" ]; then rmdir "$tmp/$i.take"; fi
+  done
+  if [ -d "$tmp/print" ]; then rmdir "$tmp/print"; fi
+  rmdir "$tmp"
+}
+# stop: end the workers first, so that they take no new file, and then the
+# test files. A test file stops its processes and deletes its folder on TERM.
+stop() {
+  for p in $workers; do kill "$p" 2>/dev/null; done
+  for f in "$tmp"/*.pid; do
+    if [ -f "$f" ]; then kill "$(cat "$f")" 2>/dev/null; fi
+  done
+  # The test files are not children of this shell. Wait 20 s at most.
+  w=0
+  for f in "$tmp"/*.pid; do
+    [ -f "$f" ] || continue
+    while kill -0 "$(cat "$f")" 2>/dev/null && [ "$w" -lt 200 ]; do
+      sleep 0.1
+      w=$((w + 1))
+    done
+  done
+  tidy
+}
+total=$#
+trap 'stop; exit 130' INT
+trap 'stop; exit 143' TERM
+
+# work FILE...: take the next file that no worker took, run it, and print
+# its output. test-steps.sh takes the longest time, so it goes first.
+work() {
+  for turn in first rest; do
+    i=0
+    for t in "$@"; do
+      i=$((i + 1))
+      case $turn:${t##*/} in
+        first:test-steps.sh | rest:*) ;;
+        *) continue ;;
+      esac
+      mkdir "$tmp/$i.take" 2>/dev/null || continue
+      ROOT=$root sh "$t" >"$tmp/$i.out" 2>&1 &
+      echo "$!" >"$tmp/$i.pid"
+      if wait "$!"; then rc=0; else rc=$?; fi
+      rm -f "$tmp/$i.pid"
+      # One worker prints at a time, so the lines of two files do not mix.
+      while ! mkdir "$tmp/print" 2>/dev/null; do sleep 0.1; done
+      echo "== ${t##*/}"
+      cat "$tmp/$i.out"
+      rmdir "$tmp/print"
+      echo "$rc" >"$tmp/$i.rc"
+    done
+  done
+}
+j=0
+while [ "$j" -lt "$jobs" ]; do
+  j=$((j + 1))
+  work "$@" &
+  workers="$workers $!"
+done
+wait
+fail=0
+i=0
+for t in "$@"; do
+  i=$((i + 1))
+  # A file with no exit code did not end: its worker stopped.
+  rc=$(cat "$tmp/$i.rc" 2>/dev/null) || rc=none
+  if [ "$rc" != 0 ]; then
+    echo "failed: ${t##*/}"
+    fail=1
+  fi
+done
+tidy
 exit "$fail"

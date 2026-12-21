@@ -136,6 +136,8 @@ jobs:
         run: sh tools/test-scrub.sh
       - name: Probe library test
         run: sh tools/test-probe-lib.sh
+      - name: Kit test runner test
+        run: sh tools/test-kit-runner.sh
       - name: Trace issues test
         run: sh tools/test-trace-issues.sh
       - name: Screen import test

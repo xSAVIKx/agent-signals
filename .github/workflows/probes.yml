@@ -140,6 +140,9 @@ jobs:
       - name: Agent kit test
         env:
           KIT_TEST_SHARD: ${{ matrix.shard }}
+          # Two test files at the same time: the tests sleep most of the
+          # time. ubuntu-slim has 1 vCPU, and its four jobs share the files.
+          KIT_TEST_JOBS: ${{ matrix.shard && '1' || '2' }}
         run: sh tools/test-agent-kit.sh
       # A full disk in the run folder. The test needs a small tmpfs, and
       # the mount needs sudo, so it runs on one Linux image only.
