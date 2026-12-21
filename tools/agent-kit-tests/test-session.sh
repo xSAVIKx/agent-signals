@@ -357,7 +357,7 @@ if have tmux; then
   # folder. A home path there is a home file, not a project file.
   mkdir -p "$T/h3/.claude"
   echo '{"permissions": {}}' >"$T/h3/.claude/settings.json"
-  (HOME=$T/h3 && export HOME && export AGENT_SIGNALS_WORK=$T/h3/proj && kit session start w2 claude --via tmux --cmd "sh '$stub'") >"$T/out" 2>&1
+  (HOME=$T/h3 && export HOME && export AGENT_SIGNALS_WORK=$T/h3/proj && kit session start w2 claude --via tmux --cmd "sh '$stub'" --home real) >"$T/out" 2>&1
   expect_code "home walk: a real-home start" 0 $?
   c=$run/sessions/w2/conditions
   expect_line "home walk: the home file is named" '^home file: \.claude/settings\.json, sha256 ' "$c"
