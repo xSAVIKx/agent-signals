@@ -19,30 +19,33 @@ expect_code "a start with no backend is bad use" 2 $?
 kit session screen nosuch >"$T/out" 2>&1
 expect_code "the screen of an unknown session is bad use" 2 $?
 
-# test_work_root_not_in_real_home: a session with a home that is not real
-# must not get a work folder in the real home. An agent reads the settings
-# files in the folders above its work folder, so it would see the files of
-# the real home. The home here is a fake home with a settings file.
-mkdir -p "$T/hr/.codex"
-echo 'model = "fake"' >"$T/hr/.codex/config.toml"
+# test_work_root_in_real_home: an agent reads the settings files in the
+# folders above its work folder. "kit start" gives a caution when the home
+# mode is not real, the work root is in the real home, and that home has a
+# settings folder of an agent. The home here is a fake home.
+mkdir -p "$T/hr/.codex" "$T/hn"
+# start_in HOME WORK MODE: "kit start" in the fake home HOME, with the
+# output in $T/out. It deletes the run folder.
+start_in() {
+  (unset AGENT_SIGNALS_WORK && HOME=$1 && export HOME &&
+    { [ -z "$2" ] || { AGENT_SIGNALS_WORK=$2 && export AGENT_SIGNALS_WORK; }; } &&
+    kit start --home "$3" --out "$T") >"$T/out" 2>&1
+  expect_code "work root: kit start with a $3 home exits 0" 0 $?
+  rm -rf "$T"/agent-signals-run-* "$T/.agent-signals-run"
+}
+caution='^kit: caution: the work folders are in the real home, .*: ~/\.codex\. '
 for m in throwaway fixture; do
-  (unset AGENT_SIGNALS_WORK && HOME=$T/hr && export HOME && kit session start r1 stub --via tmux --cmd "sh '$stub'" --home "$m") >"$T/out" 2>&1
-  expect_code "work root: a $m home in a temp run is refused" 2 $?
-  expect_line "work root: the refusal names the real home ($m)" "^kit: the work folder is in the real home" "$T/out"
-  (HOME=$T/hr && export HOME && export AGENT_SIGNALS_WORK=$T/hr/proj && kit session start r1 stub --via tmux --cmd "sh '$stub'" --home "$m") >"$T/out" 2>&1
-  expect_code "work root: AGENT_SIGNALS_WORK in the real home with a $m home is refused" 2 $?
+  start_in "$T/hr" "" "$m"
+  expect_line "work root: a $m home gets the caution" "$caution" "$T/out"
 done
-if [ -e "$T/hr/agent-signals-work" ] || [ -e "$T/hr/proj" ] || [ -e "$T/run0/sessions/r1" ]; then
-  fail "work root: a refused start makes no folder" "$(ls -A "$T/hr" | tr '\n' ' ')"
-else
-  pass "work root: a refused start makes no folder"
-fi
-(unset AGENT_SIGNALS_WORK && HOME=$T/hr && export HOME && kit start --home fixture --out "$T") >"$T/out" 2>&1
-expect_code "work root: kit start with a fixture home in a temp folder is refused" 2 $?
-if ls -d "$T"/agent-signals-run-* >/dev/null 2>&1; then fail "work root: a refused kit start makes no run folder" "a run folder exists"; else pass "work root: a refused kit start makes no run folder"; fi
-(unset AGENT_SIGNALS_WORK && HOME=$T/hr && export HOME && export AGENT_SIGNALS_WORK=$T/w0 && kit start --home fixture --out "$T") >"$T/out" 2>&1
-expect_code "work root: kit start with a fixture home and a work root out of the home" 0 $?
-rm -rf "$T"/agent-signals-run-* "$T/.agent-signals-run"
+start_in "$T/hr" "$T/hr/new/proj" fixture
+expect_line "work root: a work root in the home that does not exist gets the caution" "$caution" "$T/out"
+start_in "$T/hr" "" real
+expect_no_line "work root: a real home gets no caution" '^kit: caution' "$T/out"
+start_in "$T/hr" "$T/w0" fixture
+expect_no_line "work root: a work root out of the home gets no caution" '^kit: caution' "$T/out"
+start_in "$T/hn" "" fixture
+expect_no_line "work root: a home with no agent settings gets no caution" '^kit: caution' "$T/out"
 
 # With no usable uv and no pyte, the pty backend exits 3.
 mkdir "$T/nopyte"
@@ -337,10 +340,10 @@ if have tmux; then
   kit session stop a3 >"$T/out" 2>&1
 
   # test_work_root_out_of_temp: with no AGENT_SIGNALS_WORK, a run in a
-  # temp folder gets its work folders in HOME/agent-signals-work for a real
-  # home, and the stop deletes them.
+  # temp folder gets its work folders in HOME/agent-signals-work, and the
+  # stop deletes them.
   mkdir -p "$T/h2"
-  (unset AGENT_SIGNALS_WORK && HOME=$T/h2 && export HOME && kit session start w1 stub --via tmux --cmd "sh '$stub'" --home real) >"$T/out" 2>&1
+  (unset AGENT_SIGNALS_WORK && HOME=$T/h2 && export HOME && kit session start w1 stub --via tmux --cmd "sh '$stub'") >"$T/out" 2>&1
   expect_code "work root: a start in a temp run" 0 $?
   w=$(cat "$run/sessions/w1/work")
   case $w in
@@ -354,7 +357,7 @@ if have tmux; then
   # folder. A home path there is a home file, not a project file.
   mkdir -p "$T/h3/.claude"
   echo '{"permissions": {}}' >"$T/h3/.claude/settings.json"
-  (HOME=$T/h3 && export HOME && export AGENT_SIGNALS_WORK=$T/h3/proj && kit session start w2 claude --via tmux --cmd "sh '$stub'" --home real) >"$T/out" 2>&1
+  (HOME=$T/h3 && export HOME && export AGENT_SIGNALS_WORK=$T/h3/proj && kit session start w2 claude --via tmux --cmd "sh '$stub'") >"$T/out" 2>&1
   expect_code "home walk: a real-home start" 0 $?
   c=$run/sessions/w2/conditions
   expect_line "home walk: the home file is named" '^home file: \.claude/settings\.json, sha256 ' "$c"

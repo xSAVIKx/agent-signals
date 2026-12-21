@@ -541,12 +541,6 @@ do_start() {
     real | throwaway | fixture) ;;
     *) kit_die 2 "--home is real, throwaway or fixture: $mode" ;;
   esac
-  # An agent reads the settings files in the folders above its work
-  # folder. A work folder in the real home lets an agent with a throwaway
-  # or a fixture home see the files of the real home.
-  if [ "$mode" != real ] && kit_in_home "$(kit_work_root "$run")"; then
-    kit_die 2 "the work folder is in the real home ($(kit_work_root "$run")), and the home is $mode. Set AGENT_SIGNALS_WORK to a folder out of the home and out of the temp folders, or use a run folder out of the temp folders"
-  fi
   if [ -z "$cmd" ]; then
     command -v "$agent" >/dev/null 2>&1 || kit_die 3 "not installed: $agent"
     cmd=$agent

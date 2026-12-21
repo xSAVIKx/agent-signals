@@ -393,8 +393,9 @@ kit_temp_place() {
 #   AGENT_SIGNALS_WORK=in-run   RUN/work, also in a temp folder (the tests).
 #   AGENT_SIGNALS_WORK=PATH     PATH.
 # An agent reads the settings files in the folders above its work folder.
-# So a session with a home that is not real must not have a work folder in
-# the real home: "kit session start" refuses it (kit_in_home).
+# So with a home that is not real and a work folder in the real home, an
+# agent can read the settings of the real home: "kit start" gives a
+# caution (kit_home_caution).
 kit_work_root() {
   case ${AGENT_SIGNALS_WORK:-} in
     in-run) echo "$1/work" ;;
@@ -426,6 +427,20 @@ kit_in_home() {
     case $_ip/ in "$_ir"/*) return 0 ;; esac
   done
   return 1
+}
+
+# kit_home_caution MODE ROOT: a caution on stderr when the home mode MODE is
+# not real, the work root ROOT is in the real home, and the real home has a
+# settings folder of an agent. It never fails: a run folder in the home is
+# usual (a GitHub runner, for example), and the conditions of each step
+# name the project files that the agent can read.
+kit_home_caution() {
+  [ "$1" != real ] && kit_in_home "$2" || return 0
+  _hc=
+  for _hd in .claude .codex .gemini .cursor .opencode .config/opencode .agents; do
+    [ -d "$HOME/$_hd" ] && _hc="$_hc ~/$_hd"
+  done
+  [ -z "$_hc" ] || echo "kit: caution: the work folders are in the real home, and the home mode is $1. An agent can read the settings of the real home as project files:$_hc. To prevent this, set AGENT_SIGNALS_WORK to a folder out of the home and out of the temp folders" >&2
 }
 
 # kit_work_tidy DIR: delete DIR, a work root, when it is empty, and then
