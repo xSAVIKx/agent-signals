@@ -164,8 +164,10 @@ why=$(kit_run_problem "$run")
 raw=$run/.trace
 # A trace that got KILL left RUN/.trace: remove it, and stop its recorders.
 kit_trace_leftover "$run" || kit_die "$KIT_USAGE" "another trace runs in this run ($raw exists)"
-# mkdir is the lock: only one trace runs in a run.
-mkdir "$raw" 2>/dev/null || kit_die "$KIT_USAGE" "another trace runs in this run ($raw exists)"
+# Only one trace runs in a run. mkdir alone is not a safe lock: the uutils
+# mkdir 0.10.0 of Ubuntu 26.04 gave one folder to two processes in 85 of 600
+# tries. So the file .lock decides. The shell makes it with O_EXCL (set -C).
+{ mkdir "$raw" && (set -C; : >"$raw/.lock"); } 2>/dev/null || kit_die "$KIT_USAGE" "another trace runs in this run ($raw exists)"
 chmod 700 "$raw"
 # The owner file comes in one step (a rename), so that no other trace
 # reads a half file.
