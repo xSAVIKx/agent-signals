@@ -49,46 +49,44 @@ if [ "$jobs" = 1 ]; then
   exit "$fail"
 fi
 
-# The files of the runner for the test file I: I.take (a folder, so that one
-# worker only gets the file), I.pid, I.out and I.rc.
-tmp=$(mktemp -d) || exit 1
+# stop CODE: tell the workers to stop. The end of the script waits for them.
+# It runs in a trap, so its variables have their own names.
 workers=
+status=
+stop() {
+  status=$1
+  for _w in $workers; do kill "$_w" 2>/dev/null; done
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+
+# The files of the runner for the test file I: I.take (the worker that made
+# it runs the file), I.out and I.rc.
+tmp=$(mktemp -d) || exit 1
+total=$#
 # tidy: delete the files of the runner by their names, then the folder.
 tidy() {
   i=0
   while [ "$i" -lt "$total" ]; do
     i=$((i + 1))
-    rm -f "$tmp/$i.pid" "$tmp/$i.out" "$tmp/$i.rc"
-    if [ -d "$tmp/$i.take" ]; then rmdir "$tmp/$i.take"; fi
+    rm -f "$tmp/$i.take" "$tmp/$i.out" "$tmp/$i.rc"
   done
-  if [ -d "$tmp/print" ]; then rmdir "$tmp/print"; fi
+  rm -f "$tmp/print"
   rmdir "$tmp"
 }
-# stop: end the workers first, so that they take no new file, and then the
-# test files. A test file stops its processes and deletes its folder on TERM.
-stop() {
-  for p in $workers; do kill "$p" 2>/dev/null; done
-  for f in "$tmp"/*.pid; do
-    if [ -f "$f" ]; then kill "$(cat "$f")" 2>/dev/null; fi
-  done
-  # The test files are not children of this shell. Wait 20 s at most.
-  w=0
-  for f in "$tmp"/*.pid; do
-    [ -f "$f" ] || continue
-    while kill -0 "$(cat "$f")" 2>/dev/null && [ "$w" -lt 200 ]; do
-      sleep 0.1
-      w=$((w + 1))
-    done
-  done
-  tidy
-}
-total=$#
-trap 'stop; exit 130' INT
-trap 'stop; exit 143' TERM
+# take FILE: make FILE, and fail when it exists. The shell makes the file
+# with O_EXCL (set -C). "mkdir" is not a safe lock: on a GitHub runner, two
+# workers made the same folder, and both had the exit code 0.
+take() { (set -C; : >"$1") 2>/dev/null; }
 
 # work FILE...: take the next file that no worker took, run it, and print
-# its output. test-steps.sh takes the longest time, so it goes first.
+# its output. test-steps.sh takes the longest time, so it goes first. On
+# TERM, a worker stops its test file, waits for its end, and ends. A test
+# file stops its processes and deletes its folder on TERM.
 work() {
+  child=
+  stopped=
+  trap 'stopped=1; [ -z "$child" ] || kill "$child" 2>/dev/null' TERM
   for turn in first rest; do
     i=0
     for t in "$@"; do
@@ -97,27 +95,43 @@ work() {
         first:test-steps.sh | rest:*) ;;
         *) continue ;;
       esac
-      mkdir "$tmp/$i.take" 2>/dev/null || continue
+      [ -z "$stopped" ] || return 0
+      take "$tmp/$i.take" || continue
       ROOT=$root sh "$t" >"$tmp/$i.out" 2>&1 &
-      echo "$!" >"$tmp/$i.pid"
-      if wait "$!"; then rc=0; else rc=$?; fi
-      rm -f "$tmp/$i.pid"
+      child=$!
+      # A TERM before the line above found no child.
+      [ -z "$stopped" ] || kill "$child" 2>/dev/null
+      rc=0
+      wait "$child" || rc=$?
+      # A TERM ends "wait" before the test file ends.
+      while kill -0 "$child" 2>/dev/null; do wait "$child"; done
+      child=
+      [ -z "$stopped" ] || return 0
       # One worker prints at a time, so the lines of two files do not mix.
-      while ! mkdir "$tmp/print" 2>/dev/null; do sleep 0.1; done
+      while ! take "$tmp/print"; do sleep 0.1; done
       echo "== ${t##*/}"
       cat "$tmp/$i.out"
-      rmdir "$tmp/print"
+      rm -f "$tmp/print"
       echo "$rc" >"$tmp/$i.rc"
     done
   done
 }
+
 j=0
-while [ "$j" -lt "$jobs" ]; do
+while [ "$j" -lt "$jobs" ] && [ -z "$status" ]; do
   j=$((j + 1))
   work "$@" &
   workers="$workers $!"
 done
-wait
+# A signal between the start of a worker and its line in the list.
+[ -z "$status" ] || stop "$status"
+for p in $workers; do
+  while kill -0 "$p" 2>/dev/null; do wait "$p"; done
+done
+if [ -n "$status" ]; then
+  tidy
+  exit "$status"
+fi
 fail=0
 i=0
 for t in "$@"; do

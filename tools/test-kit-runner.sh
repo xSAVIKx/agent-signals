@@ -8,7 +8,7 @@ runner=$root/tools/test-agent-kit.sh
 d=$(mktemp -d) || exit 1
 mkdir "$d/tmp"
 clean() {
-  rm -f "$d/a.sh" "$d/b.sh" "$d/bad.sh" "$d/test-steps.sh" "$d/slow.sh" "$d/out" "$d/slow.pid" "$d/order"
+  rm -f "$d/a.sh" "$d/b.sh" "$d/bad.sh" "$d/test-steps.sh" "$d/slow.sh" "$d/out" "$d/slow.pid" "$d/order" "$d/pids.sh" "$d/pids"
   rmdir "$d/tmp" "$d"
 }
 trap clean EXIT
@@ -61,6 +61,8 @@ check "one job: a failed file gives exit 1" "$?" 1
 run 2 "2/2" "$d/a.sh" "$d/b.sh"
 check "a shard runs only its files" "$(lines)" "== b.sh|pass: b1|pass: b2|"
 run 2 "" "$d/a.sh" "$d/b.sh" "$d/test-steps.sh"
+check "three files on two jobs: exit 0" "$?" 0
+check "three files on two jobs: each file ran one time" "$(sort "$d/order" | tr '\n' ' ')" "a b steps "
 check "test-steps.sh does not start last" "$(tail -n 1 "$d/order" | grep -c steps)" 0
 run x "" "$d/a.sh"
 check "a bad KIT_TEST_JOBS is bad use" "$?" 2
@@ -70,9 +72,33 @@ TMPDIR=$d/tmp KIT_TEST_JOBS=2 KIT_TEST_SHARD="" sh "$runner" "$d/slow.sh" >"$d/o
 p=$!
 n=0
 while [ ! -s "$d/slow.pid" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+slow=$(cat "$d/slow.pid" 2>/dev/null)
+if [ -n "$slow" ] && kill -0 "$slow" 2>/dev/null; then echo "pass: TERM: the test file runs before"; else echo "fail: TERM: the test file runs before: pid '$slow'"; fail=1; fi
 kill "$p"
 wait "$p"
 check "TERM: exit 143" "$?" 143
-if kill -0 "$(cat "$d/slow.pid")" 2>/dev/null; then echo "fail: TERM: the test file stops: it runs"; fail=1; else echo "pass: TERM: the test file stops"; fi
+if [ -n "$slow" ] && kill -0 "$slow" 2>/dev/null; then echo "fail: TERM: the test file stops: it runs"; fail=1; else echo "pass: TERM: the test file stops"; fi
+
+# A TERM at different times after the start, also before a worker knows its
+# test file: no test file runs on. Each file writes its pid at its start.
+cat >"$d/pids.sh" <<EOF
+echo \$\$ >>"$d/pids"
+trap 'exit 143' TERM
+n=0
+while [ "\$n" -lt 100 ]; do sleep 0.1; n=\$((n + 1)); done
+EOF
+: >"$d/pids"
+bad=
+for wait_s in 0 0.01 0.02 0.03 0.04 0.05 0.06 0.08 0.1 0.15; do
+  TMPDIR=$d/tmp KIT_TEST_JOBS=3 KIT_TEST_SHARD="" sh "$runner" "$d/pids.sh" "$d/pids.sh" "$d/pids.sh" >"$d/out" 2>&1 &
+  p=$!
+  sleep "$wait_s"
+  kill "$p"
+  wait "$p"
+done
+while read -r q; do
+  if kill -0 "$q" 2>/dev/null; then bad="$bad $q"; kill "$q"; fi
+done <"$d/pids"
+check "TERM at 10 different times: no test file runs on" "$bad" ""
 check "the runner leaves no temp file" "$(find "$d/tmp" -mindepth 1 | wc -l | tr -d ' ')" 0
 exit "$fail"
