@@ -46,9 +46,19 @@
 # failed, or when an agent with a key has no step.
 #
 # Only kit-login and kit-login-windows use a secret and make model turns.
-# The workflow runs only when started by hand and once a week, because it
-# installs software from the network. A start by hand can select one job
-# with the input "job".
+# The workflow runs only when started by hand and on two days of the week,
+# because it installs software from the network. A start by hand can
+# select one job with the input "job".
+#
+# The two schedules split the macOS jobs. A public repository gets 5 macOS
+# runners at the same time. One run with all macOS jobs needed 640 to 790
+# runner minutes, so the last macOS jobs waited more than 2.5 h. GitHub
+# then cancelled 2 to 4 macOS arm64 jobs in each scheduled run from
+# 2026-11-23 to 2026-12-14 with "The job was not acquired by Runner of type
+# hosted even after multiple attempts".
+#   Monday ("17 5 * * 1"): each job, but not the macOS Intel images.
+#   Thursday ("17 5 * * 4"): only first-run and kit-no-login on the macOS
+#   Intel images.
 #
 # Each action is pinned to a commit SHA. The comment gives the tag.
 name: Scenarios
@@ -67,6 +77,7 @@ on:
         default: false
   schedule:
     - cron: "17 5 * * 1"
+    - cron: "17 5 * * 4"
 
 permissions:
   contents: read
@@ -78,17 +89,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-22.04
-          - ubuntu-24.04
-          - ubuntu-26.04
-          - ubuntu-22.04-arm
-          - ubuntu-24.04-arm
-          - ubuntu-26.04-arm
-          - macos-15
-          - macos-26
-          - macos-15-intel
-          - macos-26-intel
+        # The schedule of Monday runs each image but macOS Intel. The
+        # schedule of Thursday runs only macOS Intel. A start by hand runs
+        # each image. The comment at the top of this file gives the reason.
+        os: >-
+          ${{ fromJSON(
+            github.event.schedule == '17 5 * * 4' && '["macos-15-intel","macos-26-intel"]' ||
+            github.event.schedule == '17 5 * * 1' && '["ubuntu-22.04","ubuntu-24.04","ubuntu-26.04","ubuntu-22.04-arm","ubuntu-24.04-arm","ubuntu-26.04-arm","macos-15","macos-26"]' ||
+            '["ubuntu-22.04","ubuntu-24.04","ubuntu-26.04","ubuntu-22.04-arm","ubuntu-24.04-arm","ubuntu-26.04-arm","macos-15","macos-26","macos-15-intel","macos-26-intel"]'
+          ) }}
         group: [a, b, c, d]
         # Each entry is AGENT:COMMAND for scenarios/first-run.sh.
         # codex-home is Codex CLI with CODEX_HOME in the throwaway folder.
@@ -349,7 +358,7 @@ jobs:
 
   windows-installs:
     name: Windows installs (${{ matrix.os }}, group ${{ matrix.group }})
-    if: github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'windows-installs'
+    if: github.event.schedule == '17 5 * * 1' || inputs.job == 'all' || inputs.job == 'windows-installs'
     strategy:
       fail-fast: false
       matrix:
@@ -418,7 +427,7 @@ jobs:
 
   first-run-windows:
     name: First run Windows (${{ matrix.os }}, group ${{ matrix.group }})
-    if: github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'first-run-windows'
+    if: github.event.schedule == '17 5 * * 1' || inputs.job == 'all' || inputs.job == 'first-run-windows'
     strategy:
       fail-fast: false
       matrix:
@@ -446,7 +455,12 @@ jobs:
               aider=aider openhands=openhands gptme=gptme vibe=vibe
               goose=goose interpreter=interpreter
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # On windows-11-arm, group d installs openhands with a build from
+    # source. The install of the agents took 30 min on 2026-12-14 (this job
+    # stopped at its 30 min limit in it) and 33.5 min on 2026-12-18. The
+    # job then also runs the agents. The other jobs of this matrix took
+    # less than 15 min.
+    timeout-minutes: ${{ matrix.os == 'windows-11-arm' && matrix.group == 'd' && 60 || 30 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -489,18 +503,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Linux and macOS images of scenarios.yml.
-        os:
-          - ubuntu-22.04
-          - ubuntu-24.04
-          - ubuntu-26.04
-          - ubuntu-22.04-arm
-          - ubuntu-24.04-arm
-          - ubuntu-26.04-arm
-          - macos-15
-          - macos-26
-          - macos-15-intel
-          - macos-26-intel
+        # The Linux and macOS images of first-run, with the same split
+        # between the two schedules.
+        os: >-
+          ${{ fromJSON(
+            github.event.schedule == '17 5 * * 4' && '["macos-15-intel","macos-26-intel"]' ||
+            github.event.schedule == '17 5 * * 1' && '["ubuntu-22.04","ubuntu-24.04","ubuntu-26.04","ubuntu-22.04-arm","ubuntu-24.04-arm","ubuntu-26.04-arm","macos-15","macos-26"]' ||
+            '["ubuntu-22.04","ubuntu-24.04","ubuntu-26.04","ubuntu-22.04-arm","ubuntu-24.04-arm","ubuntu-26.04-arm","macos-15","macos-26","macos-15-intel","macos-26-intel"]'
+          ) }}
         # The agents of each job. Set a: Claude Code. Set b: opencode 2.
         # Set c: the Cursor CLI and agy. Set d: Codex. Set e: Gemini CLI.
         # With the write steps, a job for four agents passed its time
@@ -679,7 +689,7 @@ jobs:
 
   kit-no-login-windows:
     name: Kit no login (${{ matrix.os }}, ${{ matrix.set }})
-    if: github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'kit-no-login'
+    if: github.event.schedule == '17 5 * * 1' || inputs.job == 'all' || inputs.job == 'kit-no-login'
     strategy:
       fail-fast: false
       matrix:
@@ -862,7 +872,7 @@ jobs:
     name: Kit login (${{ matrix.os }})
     # Only the main branch, on a schedule or by hand: a pull request or
     # another branch never gets a key.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.job == 'kit-login'))
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 5 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.job == 'kit-login'))
     # One group for each job: a second run waits, so that it adds no turns
     # at the same time. A group holds one waiting job, so the jobs do not
     # share a group.
@@ -994,7 +1004,7 @@ jobs:
     name: Kit login (windows-2025)
     # Only the main branch, on a schedule or by hand: a pull request or
     # another branch never gets a key.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.job == 'kit-login'))
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 5 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.job == 'kit-login'))
     concurrency:
       group: kit-login-windows-2025
       cancel-in-progress: false

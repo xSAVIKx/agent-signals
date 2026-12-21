@@ -41,6 +41,8 @@
 #                      line of answer text.
 #   STUB_DIALOG=busy   the prompt of the permission steps opens no dialog,
 #                      and the stub stays busy until Escape.
+#   STUB_DIALOG=stale  the same, but the busy screen does not change, as a
+#                      stale busy line of agy 1.5.30 under conpty.
 #   STUB_RECORDS=no    the stub writes no record (read record below).
 #   STUB_WELCOME=TEXT  the idle screen shows TEXT, as a welcome box does.
 #   STUB_EXIT=yes      the stub stops at a prompt.
@@ -121,6 +123,10 @@ draw() {
       fi
       ;;
     busy)
+      # The counter moves each 0.3 s, as the spinner of an agent.
+      printf 'stub busy\r\n\r\n* Counting %s (esc to interrupt)\r\n' "$n"
+      ;;
+    stale)
       printf 'stub busy\r\n\r\n* Counting (esc to interrupt)\r\n'
       ;;
     stream)
@@ -156,14 +162,31 @@ record() {
 # key: read one byte into c. dd writes it to a file, and "read" gets it
 # with no subshell. At the end of the input, dd gives no byte: stop. In the
 # stream state, the read waits 0.3 s at most, and key returns 1 when no
-# byte came.
+# byte came. The busy state does the same, so that its counter moves.
+# When the terminal is gone, a timed read returns at once with no byte:
+# then the stub stops, so that it does not loop with no end. It stops when
+# stdin is no longer a terminal, when stty fails, or after 20 empty reads
+# in one second (a normal empty read takes 0.3 s).
 n=0
+empty_s=
+empty_n=0
 key() {
-  if [ "$state" = stream ]; then
-    stty min 0 time 3 2>/dev/null
+  if [ "$state" = stream ] || [ "$state" = busy ]; then
+    [ -t 0 ] || exit 0
+    stty min 0 time 3 2>/dev/null || exit 0
     dd bs=1 count=1 of="$kf" 2>/dev/null
-    stty min 1 time 0 2>/dev/null
-    [ -s "$kf" ] || return 1
+    stty min 1 time 0 2>/dev/null || exit 0
+    if [ ! -s "$kf" ]; then
+      _s=$(date +%s)
+      if [ "$_s" = "$empty_s" ]; then
+        empty_n=$((empty_n + 1))
+        [ "$empty_n" -lt 20 ] || exit 0
+      else
+        empty_s=$_s
+        empty_n=1
+      fi
+      return 1
+    fi
   else
     dd bs=1 count=1 of="$kf" 2>/dev/null
     [ -s "$kf" ] || exit 0
@@ -229,7 +252,7 @@ while :; do
           ;;
       esac
       ;;
-    busy | stream)
+    busy | stream | stale)
       case $c in
         "$esc")
           note="interrupted"
@@ -258,6 +281,7 @@ while :; do
                 authtext) note="Authentication error handling was added." ;;
                 authmid) note="See Error: Authentication error in the logs." ;;
                 busy) state=busy ;;
+                stale) state=stale ;;
                 *)
                   state=dialog
                   if [ -n "${STUB_LOG:-}" ] && [ "${STUB_LOG_DIALOG:-}" = yes ]; then

@@ -58,6 +58,33 @@ check "the state is IDLE" 'grep -q "^  state: IDLE$" "$s.yaml"'
 check "the busy screen with no busy line is dropped" 'grep -q "\"why\": \"no busy line\"" "$out/candidates.json"'
 check "the failed step is not used" 'grep -q "\"not ok\": 1" "$out/candidates.json"'
 check "a coverage entry is written" 'grep -q "version: 2.1.325" "$out/coverage-claude.yaml"'
+# The description comes from the manifest: home real, and no machine line.
+check "the description names the home of the run" 'grep -q "(kit 0.25.0, home real, a machine that the run does not name, linux Ubuntu 24.04)" "$s.yaml"'
+check "the description names no laptop" '! grep -qi "laptop" "$s.yaml" "$out/coverage-claude.yaml"'
+check "the group line names the homes and the machines" 'grep -q "with the home of the operator (home real, a real login and model) on machines that the run does not name" "$s.yaml"'
+
+# A run with a fixture home on a CI runner.
+run2=$T/agent-signals-run-linux-20261116T110626Z
+mkdir "$run2"
+printf 'meta\tkit\t0.31.0\nmeta\tos\tlinux\nmeta\tos_version\tUbuntu 24.04\nmeta\thome\tfixture\nmeta\tmachine\tci\n' >"$run2/manifest.tsv"
+cp "$run/01-probe@none.txt" "$run/02-new-chat-claude@tmux.txt" "$run2/"
+out2=$T/out2
+python3 -I "$root/tools/import-run-screens.py" "$out2" "$run2" >"$T/log2"
+export s2="$out2/claude/idle-new-chat-linux-v2-1-325"
+check "a fixture run names its home and machine" 'grep -q "(kit 0.31.0, home fixture, a CI runner, linux Ubuntu 24.04)" "$s2.yaml"'
+check "a fixture run does not say home real" '! grep -q "home real" "$s2.yaml" "$out2/coverage-claude.yaml"'
+check "the coverage of a fixture run names the fixture home and the runner" 'grep -q "with a fixture home (home fixture, the fake model of the kit) on" "$out2/coverage-claude.yaml" && grep -q "CI runners: linux" "$out2/coverage-claude.yaml"'
+# A run with no home line.
+run3=$T/agent-signals-run-linux-20261117T110626Z
+mkdir "$run3"
+printf 'meta\tkit\t0.20.0\nmeta\tos\tlinux\nmeta\tos_version\tUbuntu 24.04\n' >"$run3/manifest.tsv"
+cp "$run/01-probe@none.txt" "$run/02-new-chat-claude@tmux.txt" "$run3/"
+out3=$T/out3
+python3 -I "$root/tools/import-run-screens.py" "$out3" "$run3" >"$T/log3"
+export s3="$out3/claude/idle-new-chat-linux-v2-1-325"
+check "a run with no home line says home not named" 'grep -q "(kit 0.20.0, home not named, a machine that the run does not name," "$s3.yaml" && ! grep -q "home ?" "$s3.yaml"'
+check "the group line of a run with no home line" 'grep -q "with a home that the run does not name on" "$s3.yaml"'
+check "candidates.json has no internal list" '! grep -q "all_seen" "$out2/candidates.json"'
 
 # The agent error rule of the kit tests each line of a screen.
 # err yes|no TEXT: 0 when the search on TEXT gives the expected result. An

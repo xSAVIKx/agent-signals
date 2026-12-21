@@ -5,9 +5,12 @@
 # draws a permission dialog. On "1" it writes agent-signals-test.txt in
 # its working folder. On "2" or Escape it goes back to idle. On the text
 # "busy" and Enter it draws a busy screen with the text "esc to
-# interrupt", and it stays busy until Escape. On the text "stream" and
-# Enter it draws a new number each 0.3 s with no busy line until Escape, as
-# Codex 0.167.2 did on a real model. C-u clears the prompt line.
+# interrupt" and a counter that moves each 0.3 s, as the spinner of an
+# agent. It stays busy until Escape. On the text "stale" and Enter it draws
+# the same busy screen, but the screen does not change, as a stale busy
+# line of agy 1.5.30 under conpty. On the text "stream" and Enter it draws
+# a new number each 0.3 s with no busy line until Escape, as Codex 0.167.2
+# did on a real model. C-u clears the prompt line.
 #
 # When STUB_LOG is set, it writes one line for each key to that file:
 # "key Enter", "key Escape", "key Tab", or "char N" (N is the code of the
@@ -25,15 +28,20 @@ using System;
 using System.Runtime.InteropServices;
 // StubStream draws a new number each 0.3 s from a timer thread while the
 // main thread waits in ReadKey. A loop on Console.KeyAvailable did not
-// redraw under ConPTY in CI.
+// redraw under ConPTY in CI. With busy, it draws the busy screen with a
+// counter instead.
 public static class StubStream {
     static System.Threading.Timer timer;
     static int n;
-    public static void Start() {
+    public static void Start(bool busy) {
         n = 0;
         timer = new System.Threading.Timer(delegate(object o) {
             n++;
-            Console.Out.Write("\x1b[2J\x1b[3J\x1b[Hstub output\r\n\r\n" + (n + 1) + "\r\n" + (n + 2) + "\r\n" + (n + 3));
+            if (busy) {
+                Console.Out.Write("\x1b[2J\x1b[3J\x1b[Hstub busy\r\n\r\n* Counting " + n + " (esc to interrupt)\r\n");
+            } else {
+                Console.Out.Write("\x1b[2J\x1b[3J\x1b[Hstub output\r\n\r\n" + (n + 1) + "\r\n" + (n + 2) + "\r\n" + (n + 3));
+            }
             Console.Out.Flush();
         }, null, 300, 300);
     }
@@ -95,7 +103,7 @@ function Show-Screen {
         if ($script:Note) { $lines += $script:Note }
         $lines += ''
         $last = "> $($script:Buffer)"
-    } elseif ($script:State -eq 'busy') {
+    } elseif ($script:State -eq 'busy' -or $script:State -eq 'stale') {
         $lines += 'stub busy'
         $lines += ''
         $lines += '* Counting (esc to interrupt)'
@@ -131,8 +139,9 @@ while ($true) {
     if ($script:State -eq 'idle') {
         if ($k.Key -eq 'Enter') {
             if ($script:Buffer -eq 'write') { $script:State = 'dialog' }
-            elseif ($script:Buffer -eq 'busy') { $script:State = 'busy' }
-            elseif ($script:Buffer -eq 'stream') { $script:State = 'stream'; [StubStream]::Start() }
+            elseif ($script:Buffer -eq 'busy') { $script:State = 'busy'; [StubStream]::Start($true) }
+            elseif ($script:Buffer -eq 'stale') { $script:State = 'stale' }
+            elseif ($script:Buffer -eq 'stream') { $script:State = 'stream'; [StubStream]::Start($false) }
             $script:Buffer = ''
         } elseif ($k.Key -eq 'Escape') {
             $script:Buffer = ''
@@ -146,9 +155,9 @@ while ($true) {
         } elseif ([int]$k.KeyChar -ge 32) {
             $script:Buffer += $k.KeyChar
         }
-    } elseif ($script:State -eq 'busy' -or $script:State -eq 'stream') {
+    } elseif ($script:State -eq 'busy' -or $script:State -eq 'stale' -or $script:State -eq 'stream') {
         if ($k.Key -eq 'Escape') {
-            if ($script:State -eq 'stream') { [StubStream]::Stop() }
+            if ($script:State -ne 'stale') { [StubStream]::Stop() }
             $script:State = 'idle'
             $script:Note = 'interrupted'
         }

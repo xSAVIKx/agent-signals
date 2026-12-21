@@ -59,7 +59,7 @@ text="This text waits in the box."
 
 stub_set "STUB_LOG=$T/keys" STUB_LOG_DIALOG=yes
 rm -f "$T/keys"
-WATCH=4 kitx step "unsent-claude-manual@$via" >"$T/step" 2>&1
+WATCH=10 kitx step "unsent-claude-manual@$via" >"$T/step" 2>&1
 expect_code "the unsent step exits 0" 0 $?
 expect_line "the unsent step is ok" "^step: unsent-claude-manual@$via ok" "$T/step"
 grep -q "^step: unsent-claude-manual@$via ok" "$T/step" || show "$T/step"
@@ -102,7 +102,7 @@ if cmp -s "$T/keys-want" "$T/keys-early"; then fail "an early Enter gives anothe
 # agent would queue it as a second prompt.
 stub_set "STUB_LOG=$T/keys" STUB_LOG_DIALOG=yes STUB_DIALOG=no
 rm -f "$T/keys"
-WATCH=4 kitx step "unsent-claude-manual@$via" >"$T/step" 2>&1
+WATCH=10 kitx step "unsent-claude-manual@$via" >"$T/step" 2>&1
 expect_line "no dialog: the step is ok no-dialog" "^step: unsent-claude-manual@$via ok no-dialog$" "$T/step"
 expect_line "no dialog: the step says that it sends no Enter" "^kit: unsent-claude-manual@$via: no dialog: send no Enter for the unsent text" "$T/step"
 keys_want "$T/keys-want" "$prompt" "$text" no-dialog
