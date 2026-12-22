@@ -6,14 +6,14 @@
 <meta name="color-scheme" content="light dark">
 {{- $title := printf "%s | agent-signals" .Title}}{{if eq .Section "home"}}{{$title = "agent-signals: measured signals of AI coding agents"}}{{end}}
 <title>{{$title}}</title>
-{{with .Description}}<meta name="description" content="{{.}}">
+{{with .Description}}<meta name="description" content="{{snippet .}}">
 {{end}}{{if eq .Out "404.html"}}<meta name="robots" content="noindex">
 {{else}}<link rel="canonical" href="{{canonical .Out}}">
 <meta property="og:url" content="{{canonical .Out}}">
 {{end}}<meta property="og:type" content="website">
 <meta property="og:site_name" content="agent-signals">
 <meta property="og:title" content="{{$title}}">
-{{with .Description}}<meta property="og:description" content="{{.}}">
+{{with .Description}}<meta property="og:description" content="{{snippet .}}">
 {{end}}<meta property="og:image" content="{{canonical "icon-512.png"}}">
 <meta property="og:image:alt" content="The agent-signals mark: a terminal prompt">
 <meta name="twitter:card" content="summary">
