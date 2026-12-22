@@ -64,17 +64,23 @@ type Fact struct {
 
 // Screen is one measured screen with its metadata.
 type Screen struct {
-	Agent                    string
-	Slug                     string
-	AgentVersion             string
-	Measured                 string
-	Capture                  string
-	Pane                     *Pane
-	Provenance               string
-	Edits                    []string
-	DerivedFrom              string
-	Description              string
-	Expect                   Expect
+	Agent        string
+	Slug         string
+	AgentVersion string
+	Measured     string
+	Capture      string
+	Pane         *Pane
+	Provenance   string
+	Edits        []string
+	DerivedFrom  string
+	Description  string
+	Expect       Expect
+	// ValidFrom is the first agent version that draws this screen. It is
+	// empty when that version is not known.
+	ValidFrom string
+	// SupersededBy is the slug of the screen that replaces this one in later
+	// agent versions. It is empty when no screen replaces it.
+	SupersededBy             string
 	NegativeControlFor       string
 	KnownFalsePositive       bool
 	KnownFalsePositiveReason string
@@ -116,6 +122,8 @@ type screenFile struct {
 		} `yaml:"options"`
 		BoxText *string `yaml:"box_text"`
 	} `yaml:"expect"`
+	ValidFrom                string `yaml:"valid_from"`
+	SupersededBy             string `yaml:"superseded_by"`
 	NegativeControlFor       string `yaml:"negative_control_for"`
 	KnownFalsePositive       bool   `yaml:"known_false_positive"`
 	KnownFalsePositiveReason string `yaml:"known_false_positive_reason"`
@@ -234,10 +242,16 @@ func loadScreen(dir, agent, slug string) (Screen, error) {
 	if f.Agent != agent {
 		return Screen{}, fmt.Errorf("agentsignals: %s/%s has agent %q", agent, slug, f.Agent)
 	}
+	return f.screen(slug, bytes), nil
+}
+
+// screen gives the public form of the metadata.
+func (f screenFile) screen(slug string, bytes []byte) Screen {
 	s := Screen{
-		Agent: agent, Slug: slug, AgentVersion: f.AgentVersion,
+		Agent: f.Agent, Slug: slug, AgentVersion: f.AgentVersion,
 		Measured: f.Measured, Capture: f.Capture, Provenance: f.Provenance,
 		Edits: f.Edits, DerivedFrom: f.DerivedFrom, Description: f.Description,
+		ValidFrom: f.ValidFrom, SupersededBy: f.SupersededBy,
 		NegativeControlFor: f.NegativeControlFor, KnownFalsePositive: f.KnownFalsePositive,
 		KnownFalsePositiveReason: f.KnownFalsePositiveReason, Facts: f.Facts,
 		Bytes: bytes,
@@ -252,7 +266,7 @@ func loadScreen(dir, agent, slug string) (Screen, error) {
 	for _, o := range f.Expect.Options {
 		s.Expect.Options = append(s.Expect.Options, Option(o))
 	}
-	return s, nil
+	return s
 }
 
 var (

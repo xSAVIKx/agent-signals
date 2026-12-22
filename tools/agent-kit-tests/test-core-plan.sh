@@ -5,7 +5,9 @@
 
 steps=$ROOT/probes/agent/steps.tsv
 
-# The shape of each line, and the known values of the columns.
+# shape_of FILE: the shape of each line of the step list FILE, and the
+# known values of the columns. It prints one line for each fault.
+shape_of() {
 awk -F '\t' '
   /^#/ || NF == 0 { next }
   !h { n = NF; for (i = 1; i <= NF; i++) c[$i] = i; h = 1; next }
@@ -25,13 +27,23 @@ awk -F '\t' '
     if (!words($c["os"], "^(linux|macos|windows)$")) print $1 ": os " $c["os"]
     if ($c["agent"] !~ /^(-|claude|codex|agy|cursor-agent|opencode|gemini)$/) print $1 ": agent " $c["agent"]
     want = $c["kind"] ($c["agent"] == "-" ? "" : "-" $c["agent"])
-    # A permission step for one mode: write-AGENT-MODE or
-    # write-outside-AGENT-MODE.
-    mode = $c["kind"] == "permission" && $1 ~ ("^write-(outside-)?" $c["agent"] "-[a-z-]+$")
+    # A permission step for one mode: write-AGENT-MODE,
+    # write-outside-AGENT-MODE, shell-AGENT-MODE or unsent-AGENT-MODE. A
+    # variant of a step of another kind: KIND-AGENT-VARIANT, with VARIANT
+    # from the list of known variants below.
+    mode = $c["kind"] == "permission" && $1 ~ ("^(write-(outside-)?|shell-|unsent-)" $c["agent"] "-[a-z-]+$")
+    split("no-verbs", known, " ")
+    for (k in known) if ($c["kind"] != "permission" && $c["agent"] != "-" && $1 == $c["kind"] "-" $c["agent"] "-" known[k]) mode = 1
     if ($1 != want && !mode) print $1 ": the name is not " want
   }
-  END { if (n != 18) print "the header has " n " columns, want 18" }' "$steps" >"$T/shape"
+  END { if (n != 18) print "the header has " n " columns, want 18" }' "$1"
+}
+shape_of "$steps" >"$T/shape"
 if [ -s "$T/shape" ]; then fail "each line of steps.tsv has a known shape" "$(head -n 3 "$T/shape" | tr '\n' ';')"; else pass "each line of steps.tsv has a known shape"; fi
+# A variant name that is not in the list of known variants is a fault.
+awk -F '\t' -v OFS='\t' '$1 == "interrupt-claude-no-verbs" { print; $1 = "interrupt-claude-typo" } { print }' "$steps" >"$T/steps-typo.tsv"
+shape_of "$T/steps-typo.tsv" >"$T/shape-typo"
+expect_line "an unknown variant name is a fault" '^interrupt-claude-typo: the name is not interrupt-claude$' "$T/shape-typo"
 
 for k in probe terminals first-run permission new-chat resume interrupt real-session; do
   for a in claude codex agy cursor-agent gemini; do

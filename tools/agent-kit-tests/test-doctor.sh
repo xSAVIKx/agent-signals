@@ -2,6 +2,7 @@
 # kit doctor: the facts of the machine, the agents and their versions from
 # the install paths, and the orchestrator agent. The doctor runs no agent.
 . "$ROOT/tools/agent-kit-tests/lib.sh"
+. "$ROOT/tools/agent-kit-tests/core-lib.sh"
 
 # A copy of the fake home. tar keeps the symbolic links, and cp -R can
 # fail in a sandbox.
@@ -10,6 +11,8 @@ mkdir -p "$H"
 (cd "$ROOT/tools/testdata/agent-kit/doctor-home" && tar cf - .) | (cd "$H" && tar xf -)
 P=$H/.local/bin:$H/.npm-global/bin:$PATH
 mkdir "$T/work"
+# A copy of the kit has no run file, also when another test starts a run.
+kit_copy "$T/kit"
 
 # doctor OUT [VAR=VALUE ...]: run kit doctor with the fake home, no
 # terminal on stdin, and no run folder.
@@ -17,7 +20,7 @@ doctor() {
   _o=$1
   shift
   (cd "$T/work" && env HOME="$H" PATH="$P" DOCTOR_MARKER="$T/marker" AGENT_SIGNALS_RUN= "$@" \
-    sh "$ROOT/probes/agent/kit.sh" doctor </dev/null >"$_o" 2>"$_o.err")
+    sh "$T/kit/probes/agent/kit.sh" doctor </dev/null >"$_o" 2>"$_o.err")
 }
 
 doctor "$T/out"
@@ -68,7 +71,7 @@ env DOCTOR_MARKER="$T/control" "$H/.local/bin/claude" >/dev/null
 if [ -f "$T/control.claude" ]; then pass "a fake agent that runs writes a marker"; else fail "a fake agent that runs writes a marker" "no marker"; fi
 
 # An agent that is not on PATH is missing. The PATH has no fake home.
-(cd "$T/work" && env HOME="$H" PATH=/usr/bin:/bin AGENT_SIGNALS_RUN= sh "$ROOT/probes/agent/kit.sh" doctor </dev/null >"$T/out2" 2>&1)
+(cd "$T/work" && env HOME="$H" PATH=/usr/bin:/bin AGENT_SIGNALS_RUN= sh "$T/kit/probes/agent/kit.sh" doctor </dev/null >"$T/out2" 2>&1)
 expect_code "doctor with no agents exits 0" 0 $?
 if PATH=/usr/bin:/bin command -v agy >/dev/null 2>&1; then
   pass "agy missing (skip: agy is in /usr/bin or /bin)"
@@ -82,7 +85,7 @@ mkdir "$T/stub"
 cat >"$T/stub/claude" <<EOF
 #!/bin/sh
 echo \$\$ >"$T/stub.pid"
-sh "$ROOT/probes/agent/kit.sh" doctor </dev/null >"$T/out3" 2>&1
+sh "$T/kit/probes/agent/kit.sh" doctor </dev/null >"$T/out3" 2>&1
 rc=\$?
 exit \$rc
 EOF

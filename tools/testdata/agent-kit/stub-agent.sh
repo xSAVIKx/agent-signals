@@ -26,7 +26,10 @@
 #   STUB_LOG=FILE      add one line to FILE for each key: "key Enter",
 #                      "key Escape", "key C-c", "key C-d", or "char C" for
 #                      a character C.
-#   STUB_DIALOG=no     the prompt of the permission steps opens no dialog.
+#   STUB_LOG_DIALOG=yes  with STUB_LOG, also add the line "dialog" when
+#                      the dialog opens, so that a test can see the keys
+#                      that came before and after it.
+#   STUB_DIALOG=no    the prompt of the permission steps opens no dialog.
 #   STUB_DIALOG=error  the prompt of the permission steps opens no dialog,
 #                      and the stub shows the usage limit line of the
 #                      Cursor CLI.
@@ -279,7 +282,12 @@ while :; do
                 authmid) note="See Error: Authentication error in the logs." ;;
                 busy) state=busy ;;
                 stale) state=stale ;;
-                *) state=dialog ;;
+                *)
+                  state=dialog
+                  if [ -n "${STUB_LOG:-}" ] && [ "${STUB_LOG_DIALOG:-}" = yes ]; then
+                    echo "dialog" >>"$STUB_LOG"
+                  fi
+                  ;;
               esac
               ;;
             env)

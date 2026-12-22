@@ -2,10 +2,12 @@ package agentsignals
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -38,6 +40,107 @@ func TestScreensLoadAll(t *testing.T) {
 		}
 		if s.Expect.State == "" || s.AgentVersion == "" || s.Measured == "" {
 			t.Errorf("%s/%s lacks a required field: %+v", s.Agent, s.Slug, s)
+		}
+	}
+}
+
+// fullScreen has each property of the schema, with a value that is not the
+// zero value of its type.
+const fullScreen = `
+schema: 1
+agent: claude
+agent_version: "1"
+measured: "2026-12-22"
+capture: plain
+pane: {cols: 120, rows: 40}
+provenance: derived
+edits: [e]
+derived_from: d
+description: d
+expect:
+  state: PERMISSION
+  dialog: d
+  question: q
+  options: [{n: 1, label: l, selected: true}]
+  box_text: b
+valid_from: "1"
+superseded_by: s
+negative_control_for: n
+known_false_positive: true
+known_false_positive_reason: r
+facts: [1]
+`
+
+// Each property of the schema must reach the Screen. A property that the
+// loader does not read or does not copy is lost for a Go program, with no
+// error.
+func TestEverySchemaPropertyReachesTheScreen(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "schema", "screen.schema.json"))
+	if err != nil {
+		t.Skip("the schema of the repository is not available")
+	}
+	var schema, doc map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(fullScreen), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if n := missingProperties(t, schema, doc, ""); n < 20 {
+		t.Fatalf("the schema has %d properties, want 20 or more", n)
+	}
+
+	var f screenFile
+	dec := yaml.NewDecoder(strings.NewReader(fullScreen))
+	dec.KnownFields(true)
+	if err := dec.Decode(&f); err != nil {
+		t.Fatalf("screenFile does not read a property: %v", err)
+	}
+	noZeroField(t, reflect.ValueOf(f.screen("slug", []byte("x"))), "Screen")
+}
+
+// missingProperties reports each property of schema that value does not
+// have, also in objects and in lists, and gives the number of properties.
+func missingProperties(t *testing.T, schema map[string]any, value any, at string) int {
+	t.Helper()
+	if items, ok := schema["items"].(map[string]any); ok {
+		if list, ok := value.([]any); ok && len(list) > 0 {
+			return missingProperties(t, items, list[0], at+"[0]")
+		}
+	}
+	props, _ := schema["properties"].(map[string]any)
+	object, _ := value.(map[string]any)
+	n := len(props)
+	for name, sub := range props {
+		v, ok := object[name]
+		if !ok {
+			t.Errorf("fullScreen has no %s.%s: add it, and read it in the loader", at, name)
+			continue
+		}
+		if sub, ok := sub.(map[string]any); ok {
+			n += missingProperties(t, sub, v, at+"."+name)
+		}
+	}
+	return n
+}
+
+// noZeroField reports each field of v that has the zero value.
+func noZeroField(t *testing.T, v reflect.Value, at string) {
+	t.Helper()
+	if v.IsZero() {
+		t.Errorf("%s is not set", at)
+		return
+	}
+	switch v.Kind() {
+	case reflect.Pointer:
+		noZeroField(t, v.Elem(), at)
+	case reflect.Slice:
+		for i := range v.Len() {
+			noZeroField(t, v.Index(i), fmt.Sprintf("%s[%d]", at, i))
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			noZeroField(t, v.Field(i), at+"."+v.Type().Field(i).Name)
 		}
 	}
 }

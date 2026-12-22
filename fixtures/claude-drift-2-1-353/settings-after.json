@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "defaultMode": "default"
+  },
+  "enabledPlugins": {
+    "cc-plugin-verbs@builtin": false
+  }
+}

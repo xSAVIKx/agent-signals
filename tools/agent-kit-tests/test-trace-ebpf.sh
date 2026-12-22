@@ -406,7 +406,7 @@ fi
 # KILL of "kit trace" while the check runs. bpftrace stops when the pid of
 # trace.sh ends. The next trace stops the sentinel. "exec" makes $! the
 # pid of trace.sh.
-(cd "$D" && HOME=$H PATH="$B:$PATH" AGENT_SIGNALS_WATCH=30 exec sh "$ROOT/probes/agent/kit.sh" trace --checks terminal,ebpf permission-claude@tmux </dev/null) >"$T/tk" 2>"$T/tk.err" &
+(cd "$D" && HOME=$H AGENT_SIGNALS_RUN=$(run_of .) PATH="$B:$PATH" AGENT_SIGNALS_WATCH=30 exec sh "$ROOT/probes/agent/kit.sh" trace --checks terminal,ebpf permission-claude@tmux </dev/null) >"$T/tk" 2>"$T/tk.err" &
 kpid=$!
 bg_pid "$kpid"
 n=0

@@ -271,11 +271,13 @@ for a in "\$@"; do
     [ "\${WRAP_MODE:-}" = fail ] && exit 1
     if [ "\${WRAP_MODE:-}" = slow ]; then
       i=0
-      while [ "\$("$real_tmux" -S "\$wsock" display -p -t kit '#{pane_dead_status}' 2>/dev/null)" != 125 ] &&
-        [ "\$i" -lt 600 ]; do
+      while ds=\$("$real_tmux" -S "\$wsock" display -p -t kit '#{pane_dead_status}' 2>/dev/null)
+        [ "\$ds" != 125 ] && [ "\$i" -lt 600 ]; do
         sleep 0.05
         i=\$((i + 1))
       done
+      # WRAP_DS=FILE: write the last pane status to FILE.
+      [ -z "\${WRAP_DS:-}" ] || echo "\$ds" >"\$WRAP_DS"
     fi
     # WRAP_RC=FILE: write the exit code of pipe-pane to FILE.
     if [ -n "\${WRAP_RC:-}" ]; then
@@ -309,11 +311,16 @@ if [ -z "$left" ]; then pass "fixture, pipe-pane fails: no pid of the run stays"
 sock_gone s6 "fixture, pipe-pane fails: no socket folder stays"
 
 # The gate wait ends before the recorder starts: the start exits 1.
-(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
+(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; WRAP_DS=$T/s5.ds; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE WRAP_DS KIT_TRACE_GATE_TURNS
  kit session start s5 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout: start exits 1" 1 $?
-expect_line "gate timeout: the reason" "gate wait ended" "$T/o"
-grep -q "gate wait ended" "$T/o" || sed 's/^/  /' "$T/o"
+# With pane status 125 the reason is the end of the gate wait. On a slow
+# machine tmux can give no status. The reason is then "pipe-pane failed"
+# (Probes run 50969277761, ubuntu-slim).
+why='gate wait ended'
+[ "$(cat "$T/s5.ds" 2>/dev/null)" = 125 ] || why='gate wait ended|pipe-pane failed'
+expect_line "gate timeout: the reason" "$why" "$T/o"
+grep -Eq "$why" "$T/o" || sed 's/^/  /' "$T/o"
 left=$(pids_run "$T/run1")
 if [ -z "$left" ]; then pass "gate timeout: no pid of the run stays"; else fail "gate timeout: no pid of the run stays" "$left"; fi
 sock_gone s5 "gate timeout: no socket folder stays"
@@ -338,8 +345,11 @@ chmod +x "$T/slowpy/python3"
  kit session start s10 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout, slow recorder: start exits 1" 1 $?
 : >"$T/slowpy/go"
-expect_line "gate timeout, slow recorder: the reason" "gate wait ended before the recorder started" "$T/o"
-grep -q "gate wait ended before the recorder started" "$T/o" || sed 's/^/  /' "$T/o"
+# "pipe-pane failed" is a correct reason only when pipe-pane failed.
+why='gate wait ended before the recorder started'
+[ "$(cat "$T/s10.rc" 2>/dev/null)" = 0 ] || why="$why|pipe-pane failed"
+expect_line "gate timeout, slow recorder: the reason" "$why" "$T/o"
+grep -Eq "$why" "$T/o" || sed 's/^/  /' "$T/o"
 if [ ! -e "$T/run1/sessions/s10/pid" ]; then pass "gate timeout, slow recorder: the agent did not run"; else fail "gate timeout, slow recorder: the agent did not run" "a pid file exists"; fi
 sock_gone s10 "gate timeout, slow recorder: no socket folder stays"
 # The slow recorder starts after the start failed. It gets the end of its
@@ -493,6 +503,392 @@ assert "agent-signals-run" not in json.dumps(rows)' "$T/cut.out" 2>"$T/cut.err";
 else
   fail "cut path: one event, two events and a color inside" "$(tail -n 1 "$T/cut.err")"
 fi
+
+# test_cast_scrub_split_path: a root that a control sequence splits. The
+# scrub sees each part alone. The leak check reads the text with no
+# control sequences (a), and the screen (b): the second cast draws
+# "/var/lib/" first, and later puts the rest of the path after it with a
+# cursor move. The bytes never hold the full path.
+python3 -I -c '
+import json, sys
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    "split-a": [[0.1, "o", "cwd /v\u001b[3;9Har/lib/example-sessions/w1 ok\r\n"]],
+    "split-b": [
+        [0.1, "o", "\u001b[1;1H/var/lib/other/w1"],
+        [0.2, "o", "\u001b[2;1Hnext line"],
+        [0.3, "o", "\u001b[1;10Hexample-sessions/w1"],
+    ],
+    "split-none": [
+        [0.1, "o", "\u001b[1;1H/var/lib/other/w1"],
+        [0.2, "o", "\u001b[2;10Hexample-sessions/w1"],
+        [0.3, "o", "in /var/lib/example-sessions/w1 ok\r\n"],
+    ],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in split-a split-b split-none; do
+  (
+    SCRUB_HOME=/var/lib/example-sessions SCRUB_USER=alice SCRUB_HOST=alice-box
+    export SCRUB_HOME SCRUB_USER SCRUB_HOST
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$ROOT/tools/scrub.sh" "$T/$c.cast" "$T/$c.out"
+  ) >"$T/$c.log" 2>&1
+  echo $? >"$T/$c.code"
+done
+expect_code "split path: a split in one event is refused" 1 "$(cat "$T/split-a.code")"
+expect_line "split path: the refusal names the root, not the path" '^trace-cast-scrub: the home folder is in the cast after the scrub.*line 2' "$T/split-a.log"
+expect_no_line "split path: the refusal does not print the path" 'example-sessions' "$T/split-a.log"
+if [ ! -e "$T/split-a.out" ]; then pass "split path: no output after a refusal"; else fail "split path: no output after a refusal" "file exists"; fi
+expect_code "split path: a path that only the screen shows is refused" 1 "$(cat "$T/split-b.code")"
+expect_line "split path: the screen check names the event" '^trace-cast-scrub: the home folder is in the cast after the scrub.*line 4' "$T/split-b.log"
+expect_code "split path: parts on two screen lines and a full path pass" 0 "$(cat "$T/split-none.code")"
+expect_no_line "split path: the full path is scrubbed" 'example-sessions/w1 ok' "$T/split-none.out"
+
+# The leak check: a root that is a replacement text of the scrub (CI sets
+# AGENT_SIGNALS_WORK=/work/example), a short home inside a longer path or
+# after a line end, the alternate screen, and zero-width characters.
+python3 -I -c '
+import json, sys
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    "rep-text": [[0.1, "o", "cwd /work/example/w1 ok\r\n"]],
+    "short-home": [
+        [0.1, "o", "a/x\r\nroot ok\r\n"],
+        [0.2, "o", "see /opt/root and /x/root/y\r\n"],
+    ],
+    "alt-screen": [
+        [0.1, "o", "\u001b[1;1H/var/lib/other"],
+        [0.2, "o", "\u001b[?1049h\u001b[1;10Hexample-sessions/w1"],
+    ],
+    "zero-width": [[0.1, "o", "cwd /var/lib/​example-sessions/w1 ok\r\n"]],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+printf '#!/bin/sh\ncat "$1"\n' >"$T/cat-scrub2.sh"
+(SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA=/work/example && export SCRUB_HOME SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/rep-text.cast" "$T/rep-text.out") >"$T/rep-text.log" 2>&1
+expect_code "leak check: a root that is the replacement text /work/example is not checked" 0 $?
+(SCRUB_HOME=/root && export SCRUB_HOME && unset SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/short-home.cast" "$T/short-home.out") >"$T/short-home.log" 2>&1
+expect_code "leak check: a short home in a longer path or after a line end is not a hit" 0 $?
+(SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/alt-screen.cast" "$T/alt-screen.out") >"$T/alt-screen.log" 2>&1
+expect_code "leak check: a switch to the alternate screen clears the screen" 0 $?
+(SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/zero-width.cast" "$T/zero-width.out") >"$T/zero-width.log" 2>&1
+expect_code "leak check: a zero-width character inside a root is a hit" 1 $?
+
+# More leak check cases. WANT is 1 (refused) or 0 (passes). The home is
+# /var/lib/example-sessions, the extra root is in the case.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    # An OSC title, in one event and split over two events.
+    "osc-one": [[0.1, "o", E + "]0;/var/lib/example-sessions" + "\u0007"]],
+    "osc-two": [[0.1, "o", E + "]0;agent: /var/lib/"], [0.2, "o", "example-sessions/w1\u0007"]],
+    "osc-link": [[0.1, "o", E + "]8;;file:///var/lib/example-sessions/a" + E + "\\\\x" + E + "]8;;" + E + "\\\\"]],
+    "plain-two": [[0.1, "o", "cd /var/lib/"], [0.2, "o", "example-sessions/w1\r\n"]],
+    # A color sequence that two events split, between two parts of a root.
+    "csi-split": [[0.1, "o", "cd /var/lib/" + E + "["], [0.2, "o", "1mexample-sessions/w1\r\n"]],
+    # A root below /work/example, split by a color sequence.
+    "below-rep": [[0.1, "o", "cd /work/example/private-proj" + E + "[0m/x\r\n"], [0.2, "o", "cd /work/example/" + E + "[1mprivate-proj\r\n"]],
+    # The main screen comes back after the alternate screen.
+    "alt-back": [
+        [0.1, "o", E + "[1;1H/var/lib/other"],
+        [0.2, "o", E + "[?1049hfull screen app" + E + "[?1049l"],
+        [0.3, "o", E + "[1;10Hexample-sessions/w1"],
+    ],
+    # CSI 3 J erases the scrollback, not the screen.
+    "erase-3j": [
+        [0.1, "o", E + "[1;1H/var/lib/other"],
+        [0.2, "o", E + "[3J" + E + "[1;10Hexample-sessions/w1"],
+    ],
+    # A narrow write on the left half of a wide character: the right
+    # half is blank on a terminal, so no root shows.
+    "wide-half": [
+        [0.1, "o", E + "[1;1H/var/lib/中"],
+        [0.2, "o", E + "[1;10He" + E + "[1;12Hxample-sessions/w1"],
+    ],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in osc-one:1 osc-two:1 osc-link:1 plain-two:1 csi-split:1 below-rep:1 alt-back:1 erase-3j:1 wide-half:0; do
+  name=${c%:*}
+  want=${c#*:}
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA=/work/example/private-proj && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  expect_code "leak check: $name" "$want" $?
+done
+expect_line "leak check: two events give the line of the first part" 'first at line 2' "$T/osc-two.log"
+
+# The first root in the text names the line, also when the home root
+# comes later.
+python3 -I -c '
+import json, sys
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+evs = [[0.1, "o", "x\r\n"], [0.2, "o", "a /work/example/private-proj b\r\n"], [0.3, "o", "c /var/lib/example-sessions d\r\n"]]
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for x in [h] + evs:
+        f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T/order.cast"
+(SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA=/work/example/private-proj && export SCRUB_HOME SCRUB_EXTRA &&
+  python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/order.cast" "$T/order.out") >"$T/order.log" 2>&1
+expect_line "leak check: the first root in the text names the line" '^trace-cast-scrub: a root of SCRUB_EXTRA .*first at line 3' "$T/order.log"
+
+# Cases that only the screen model finds: check (a) sees
+# "/var/lib/otherexample-sessions/w1", which is no root. The model must
+# keep an open sequence ("ESC [1;" at the end of an event) for the next
+# event, also after ESC c and after a resize. More cases: an OSC 7 file
+# URL with a host, and the bodies of DCS and APC sequences. Note: the case
+# plain-two above is a control. It was refused before the carry of an
+# open sequence too.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+h = {"version": 2, "width": 40, "height": 5, "timestamp": 1700000000}
+casts = {
+    "carry": [
+        [0.1, "o", E + "[1;1H/var/lib/other/w1"],
+        [0.2, "o", E + "[1;"],
+        [0.3, "o", "10Hexample-sessions/w1"],
+    ],
+    "carry-reset": [
+        [0.1, "o", E + "c/var/lib/other" + E + "[1;"],
+        [0.2, "o", "10Hexample-sessions/w1"],
+    ],
+    "carry-resize": [
+        [0.1, "o", "/var/lib/other" + E + "[1;"],
+        [0.2, "r", "50x6"],
+        [0.3, "o", "10Hexample-sessions/w1"],
+    ],
+    "osc7-host": [[0.1, "o", E + "]7;file://myhost/var/lib/"], [0.2, "o", "example-sessions/w1\u0007"]],
+    "dcs-body": [[0.1, "o", E + "P1;/var/lib/"], [0.2, "o", "example-sessions/w1" + E + "\\\\"]],
+    "apc-body": [[0.1, "o", E + "_G/var/lib/"], [0.2, "o", "example-sessions/w1" + E + "\\\\"]],
+    # A body that starts with the root itself.
+    "dcs-root": [[0.1, "o", E + "P/var/lib/example-sessions/w1" + E + "\\\\"]],
+    "apc-root": [[0.1, "o", E + "_/var/lib/example-sessions" + E + "\\\\"]],
+    "osc-line": [[0.1, "o", "x" + E + "]0;"], [0.2, "o", "​/var/lib/example-sessions\u0007"]],
+}
+for name, evs in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in carry carry-reset carry-resize osc7-host dcs-body apc-body dcs-root apc-root osc-line; do
+  (SCRUB_HOME=/var/lib/example-sessions && export SCRUB_HOME && unset SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$c.cast" "$T/$c.out") >"$T/$c.log" 2>&1
+  expect_code "leak check: $c" 1 $?
+done
+expect_line "leak check: carry is found by the screen model (line 4)" 'first at line 4' "$T/carry.log"
+expect_line "leak check: the line of a root in an OSC body after a zero-width character" 'first at line 3' "$T/osc-line.log"
+
+# Open sequences over the limit of 4096 characters, a resize, and the
+# order of hits in a body that check (a) reads two times.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+casts = {
+    # An APC longer than the limit, not ended in its event. The model
+    # drops its body up to the terminator, so "myproject" goes after
+    # "/private/".
+    "long-apc": (40, [[0.1, "o", "/private/" + E + "_" + "a" * 4095], [0.2, "o", "abc" + E + "\\" + "myproject"]]),
+    # A CSI sequence longer than the limit: the model cannot read it.
+    "long-csi": (40, [[0.1, "o", E + "[" + "1;" * 2100], [0.2, "o", "5Hx"]]),
+    # The main screen comes back after a resize: the cursor stays in it.
+    "restore-clamp": (80, [[0.1, "o", E + "[24;1H" + E + "[?1049h"], [0.2, "r", "80x10"], [0.3, "o", E + "[?1049lX"]]),
+    # Two roots in one APC body, each split by a zero-width character.
+    "body-order": (40, [[0.1, "o", E + "_G/var/li​b/alpha"], [0.2, "o", " /var/li​b/bravo" + E + "\\\\"]]),
+    # A resize cuts a line, and the rest is a root.
+    "resize-cut": (40, [[0.1, "o", "/var/li" + E + "[1mb/privateX"], [0.2, "r", "16x24"]]),
+}
+for name, (w, evs) in casts.items():
+    h = {"version": 2, "width": w, "height": 24, "timestamp": 1700000000}
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h] + evs:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in long-apc:1 long-csi:1 restore-clamp:0 body-order:1 resize-cut:1; do
+  name=${c%:*}
+  want=${c#*:}
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA="/private/myproject
+/var/lib/alpha
+/var/lib/bravo
+/var/lib/private" && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  expect_code "leak check: $name" "$want" $?
+done
+expect_line "leak check: a long CSI sequence names the refusal" '^trace-cast-scrub: an open escape sequence is longer than 4096 characters.*line 2' "$T/long-csi.log"
+expect_no_line "leak check: the restored cursor gives no error" 'Traceback' "$T/restore-clamp.log"
+expect_line "leak check: the first hit in the raw text names the line" 'first at line 2' "$T/body-order.log"
+
+# A Windows drive root matches as in tools/scrub.sh: each letter in either
+# case, and each run of / and \ as one or more of them. A color sequence
+# splits each root, so the scrub does not change it.
+python3 -I -c '
+import json, sys
+E = "\u001b"
+h = {"version": 2, "width": 60, "height": 5, "timestamp": 1700000000}
+casts = {
+    "win-lower": "see c:\\windows\\pri" + E + "[1mvate ok\r\n",
+    "win-mixed": "see C:/Windows\\\\Pri" + E + "[0mvate ok\r\n",
+    "win-exact": "see C:\\Windows\\Pri" + E + "[0mvate ok\r\n",
+    "win-longer": "see c:\\windows\\pri" + E + "[0mvateX ok\r\n",
+    # Only ASCII letters match in either case: "ß".upper() is "SS".
+    "win-sharp": "see C:\\Windows\\StraSe ok\r\n",
+    # A match that the left boundary rejects overlaps a valid match.
+    "overlap": "x/private:/pri" + E + "[31mvate:/private\r\n",
+}
+for name, t in casts.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        for x in [h, [0.1, "o", t]]:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+' "$T"
+for c in win-lower:1 win-mixed:1 win-exact:1 win-longer:0 win-sharp:0 overlap:1; do
+  name=${c%:*}
+  want=${c#*:}
+  (SCRUB_HOME=/var/lib/example-sessions SCRUB_EXTRA='C:\Windows\Private
+C:\Windows\Straße
+/private:/private' && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  expect_code "leak check: $name" "$want" $?
+done
+
+# The sequences of the terminal model (the module comment of
+# trace-cast-scrub.py lists them). The home is /var/lib/private and the
+# extra root is /var/lib/committee. Each case has a WANT:
+#   refuse  the model does not model the sequence: the cast is refused,
+#   model   the model moves the cells, and only the screen shows a root,
+#   pass    the sequences do not move a cell, and the cast passes.
+# A "Z" on line 6 keeps the two parts of a root apart in check (a).
+python3 -I -c '
+import json, sys
+E = "\u001b"
+C = E + "["
+h = {"version": 2, "width": 40, "height": 6, "timestamp": 1700000000}
+cases = {
+    # The case of the review: IRM inserts "/var/lib/" before "private".
+    "refuse-irm": ["private", C + "1;1H" + C + "4h/var/lib/" + C + "4l"],
+    "refuse-mode-set": ["a" + C + "3h"],
+    "refuse-decom": ["a" + C + "?6h"],
+    "refuse-declrmm": ["a" + C + "?69h"],
+    "refuse-deccolm-set": ["a" + C + "?3h"],
+    "refuse-deccolm-reset": ["a" + C + "?3l"],
+    "refuse-revwrap": ["a" + C + "?45h"],
+    "refuse-revwrap-ext": ["a" + C + "?1045h"],
+    "refuse-winops-8": ["a" + C + "8;24;80t"],
+    "refuse-winops-4": ["a" + C + "4;400;600t"],
+    "refuse-tbc": ["a" + C + "3g"],
+    "refuse-ctc": ["a" + C + "2W"],
+    "refuse-simd": ["a" + C + "1^"],
+    "refuse-unknown-final": ["a" + C + "1N"],
+    "refuse-sl": ["a" + C + "1 @"],
+    "refuse-sr": ["a" + C + "1 A"],
+    "refuse-decic": ["a" + C + "1\u0027}"],
+    "refuse-decdc": ["a" + C + "1\u0027~"],
+    "refuse-decfra": ["a" + C + "69;1;1;1;5$x"],
+    "refuse-deccra": ["a" + C + "1;1;1;1;1;2;1;1$v"],
+    "refuse-decstr": ["a" + C + "!p"],
+    "refuse-bad-params": ["a" + C + "1;?2h"],
+    "refuse-hts": ["a" + E + "H"],
+    "refuse-decbi": ["a" + E + "6"],
+    "refuse-decfi": ["a" + E + "9"],
+    "refuse-c1": ["a\u009b1mb"],
+    # Three cases of the review: protected cells, a restored mode, and a
+    # repeat count past the screen.
+    "refuse-decsca": [C + "1\"q/var/lib/" + C + "0\"q" + C + "?2JX" + C + "1;10Hprivate"],
+    "refuse-xtrestore": [C + "2;10Hprivate", C + "?7s" + C + "?7l" + C + "?7r" + C + "1;40HX/var/lib/"],
+    "refuse-rep-long": ["e" + C + "242b" + C + "s" + C + "6;14Hprivate" + C + "u /var/lib/"],
+    # A restored cursor with a deferred wrap: xterm and tmux differ.
+    "refuse-wrap-esc8": ["x" * 40 + E + "7" + C + "6;1H" + E + "8/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-scorc": ["x" * 40 + C + "s" + C + "6;1H" + C + "u/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-1048": ["x" * 40 + C + "?1048h" + C + "6;1H" + C + "?1048l/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-1049": ["x" * 40 + C + "?1049h" + C + "6;1H" + C + "?1049l/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-47": [C + "1;25H/var/lib/privatX" + C + "?47h" + C + "1;40HZ" + C + "?47le"],
+    "refuse-wrap-1047": [C + "1;25H/var/lib/privatX" + C + "?1047h" + C + "1;40HZ" + C + "?1047le"],
+    "refuse-decaln": [E + "#8/var/lib/PRIVAT"],
+    "refuse-double-width": ["a" + E + "#6"],
+    "refuse-esc-unknown": ["a" + E + "l"],
+    "refuse-c1-in-long-string": [E + "_" + "q" * 4095, "\u009c/var/lib/other"],
+    "refuse-sixel": ["a" + E + "P0;1q#0~" + E + "\\"],
+    "refuse-kitty-image": ["a" + E + "_Ga=T,f=100;AAAA" + E + "\\"],
+    "refuse-long-kitty-image": [E + "_Gf=100;" + "A" * 5000, "AA" + E + "\\"],
+    "refuse-iterm-image": ["a" + E + "]1337;File=inline=1:AAAA\u0007"],
+    "refuse-sized-text": ["a" + E + "]66;s=2;b\u0007"],
+    "pass-strings": [
+        E + "]0;t\u0007" + E + "]11;?" + E + "\\" + E + "]1337;SetMark\u0007" + E + "]8;;\u0007" + E + "P+q544e" + E + "\\"
+        + E + "P$qm" + E + "\\" + E + "_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA" + E + "\\" + E + "_Ga=d" + E + "\\"
+        + E + "]66;w=1; " + E + "\\" + E + "=" + E + ">" + E + ")0" + E + "%G ok\r\n"
+    ],
+    "refuse-can": ["a" + E + "]0;b\u0018c"],
+    "refuse-sub": ["a" + E + "]0;b\u001ac"],
+    # More cells than the limit of 10000 for one count.
+    "refuse-rep-limit": [["r", "200x60"], "e" + C + "11000b"],
+    # A saved column after the last column of a smaller screen is not a
+    # deferred wrap: "e" goes on the last column.
+    "model-saved-resize": [C + "1;5H/var/lib/privatX" + C + "1;38H" + E + "7", ["r", "20x6"], E + "8e"],
+    # An ESC ends a long OSC, also when it starts no ST.
+    "model-long-osc-esc": [E + "]" + "q" * 4095, C + "1;1H/var/lib/private" + E + "\\"],
+    "model-long-apc-esc": [E + "_" + "q" * 4095, C + "1;1H/var/lib/private" + E + "\\"],
+    "model-long-osc-split": [E + "]" + "q" * 4095, "q" + E, "[1;1H/var/lib/private" + E + "\\"],
+    "model-ich": [C + "1;1H/var/lib/rivate", C + "1;10H" + C + "1@p"],
+    "model-dch": [C + "1;1H/var/lib/pXrivate", C + "1;11H" + C + "1P"],
+    "model-ech": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "1X"],
+    "model-il": [C + "1;1H/var/lib/", C + "1;1H" + C + "1L" + C + "6;1HZ" + C + "2;10Hprivate"],
+    "model-dl": [C + "2;1H/var/lib/", C + "1;1H" + C + "1M" + C + "6;1HZ" + C + "1;10Hprivate"],
+    "model-su": [C + "2;1H/var/lib/", C + "1S" + C + "6;1HZ" + C + "1;10Hprivate"],
+    "model-sd": [C + "1;1H/var/lib/", C + "1T" + C + "6;1HZ" + C + "2;10Hprivate"],
+    "model-region": [C + "3;1H/var/lib/", C + "2;4r" + C + "4;1H\n" + C + "6;1HZ" + C + "2;10Hprivate"],
+    "model-rep": [C + "1;1H/var/lib/com" + C + "bitte" + C + "b"],
+    "model-cht": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "1;1H" + C + "I/private"],
+    "model-cbt": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "1;12H" + C + "Z/private"],
+    "model-hpb": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "1;20H" + C + "11j/private"],
+    "model-vpb": [C + "1;1H/var/lib" + C + "6;1HZ" + C + "3;9H" + C + "2k/private"],
+    "model-lnm": [C + "2;1H/var/lib/" + C + "20h" + C + "6;1HZ" + C + "1;5H\n" + C + "9Cprivate"],
+    # No auto wrap: "X" goes on the last column, and "e" replaces it.
+    "model-autowrap-off": [C + "?7l" + C + "1;25H/var/lib/privatX", "e"],
+    "model-1048": [C + "1;1H/var/lib/" + C + "?1048h" + C + "6;1HZ" + C + "?1048lprivate"],
+    "model-decsel": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "?0K"],
+    "pass-harmless": [
+        C + "1mhi" + C + "0m" + C + "?25l" + C + "?2004h" + C + "?2026h" + C + "2 q" + C + ">1u" + C + "0\"q" + C + "?7s"
+        + C + "22;0t" + C + "6n" + C + "c" + C + "?2026$p" + C + "4l" + C + "12h" + C + "?1h" + C + "?25h"
+        + E + "(B" + E + "7" + E + "8 ok\r\n"
+    ],
+}
+for name, texts in cases.items():
+    with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
+        f.write(json.dumps(h) + "\n")
+        for i, t in enumerate(texts):
+            code, text = t if isinstance(t, list) else ("o", t)
+            f.write(json.dumps([0.1 * (i + 1), code, text], ensure_ascii=False) + "\n")
+    print(name)
+' "$T" >"$T/seq-cases"
+while read -r name; do
+  (SCRUB_HOME=/var/lib/private SCRUB_EXTRA=/var/lib/committee && export SCRUB_HOME SCRUB_EXTRA &&
+    python3 -I "$ROOT/probes/agent/trace-cast-scrub.py" --scrub "$T/cat-scrub2.sh" "$T/$name.cast" "$T/$name.out") >"$T/$name.log" 2>&1
+  code=$?
+  case $name in
+    refuse-*)
+      expect_code "sequence: $name is refused" 1 "$code"
+      expect_line "sequence: $name names the sequence" '^trace-cast-scrub: the cast has a control sequence that the check does not model' "$T/$name.log"
+      ;;
+    model-*)
+      expect_code "sequence: $name shows the root" 1 "$code"
+      expect_line "sequence: $name is a root on the screen" 'is in the cast after the scrub' "$T/$name.log"
+      ;;
+    pass-*) expect_code "sequence: $name passes" 0 "$code" ;;
+  esac
+done <"$T/seq-cases"
 
 # A scrub that fails gives exit 1 and no output file.
 printf '#!/bin/sh\nexit 1\n' >"$T/bad-scrub.sh"

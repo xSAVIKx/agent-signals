@@ -132,10 +132,22 @@ jobs:
           git diff --exit-code
           out="$(git status --porcelain)"
           if [ -n "$out" ]; then echo "$out"; exit 1; fi
+      - name: Check command test
+        run: sh tools/test-check.sh
+      # The full test needs a real agent with a login.
+      - name: Orchestrator test, its self-test
+        run: sh tools/test-orchestrator.sh --self-test
       - name: Scrub test
         run: sh tools/test-scrub.sh
       - name: Probe library test
         run: sh tools/test-probe-lib.sh
+      - name: Kit test runner test
+        run: sh tools/test-kit-runner.sh
+      # The Probes workflow runs all kit tests, but not for a change in
+      # corpus/. This test compares each corpus screen with the regexes of
+      # the kit.
+      - name: Kit regexes agree with the corpus
+        run: sh tools/test-agent-kit.sh tools/agent-kit-tests/test-core-plan.sh
       - name: Trace issues test
         run: sh tools/test-trace-issues.sh
       - name: Version drift script test

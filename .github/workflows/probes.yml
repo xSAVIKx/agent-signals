@@ -67,17 +67,19 @@ jobs:
           - macos-26-intel
         # ubuntu-slim has a limit of 15 min for each job. One job took
         # 11 min to 15 min, and 7 of 33 jobs from 2026-11-09 to
-        # 2026-11-12 hit the limit. test-steps.sh alone took 7 min. Four
-        # jobs share the agent kit tests.
+        # 2026-11-12 hit the limit. Five jobs share the agent kit tests.
+        # With four, the longest job took 786 s of the tests alone.
         include:
           - os: ubuntu-slim
-            shard: 1/4
+            shard: 1/5
           - os: ubuntu-slim
-            shard: 2/4
+            shard: 2/5
           - os: ubuntu-slim
-            shard: 3/4
+            shard: 3/5
           - os: ubuntu-slim
-            shard: 4/4
+            shard: 4/5
+          - os: ubuntu-slim
+            shard: 5/5
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'ubuntu-slim' }}
     # A job takes about 20 min. On 2026-12-03 one ubuntu-24.04-arm job
@@ -140,6 +142,11 @@ jobs:
       - name: Agent kit test
         env:
           KIT_TEST_SHARD: ${{ matrix.shard }}
+          # Three test files at the same time: the tests sleep most of the
+          # time. The Intel macOS images are slow, and with three files a
+          # case with a time limit failed there. ubuntu-slim has 1 vCPU, and
+          # its five jobs share the files.
+          KIT_TEST_JOBS: ${{ matrix.shard && '1' || endsWith(matrix.os, '-intel') && '2' || '3' }}
         run: sh tools/test-agent-kit.sh
       # A full disk in the run folder. The test needs a small tmpfs, and
       # the mount needs sudo, so it runs on one Linux image only.
@@ -201,10 +208,13 @@ jobs:
       - name: Kit tests with the shell
         env:
           SHELL_NAME: ${{ matrix.shell }}
+          # Two test files at the same time, as in the unix job.
+          KIT_TEST_JOBS: "2"
         run: |
           t=tools/agent-kit-tests
           sh tools/test-shells.sh "$SHELL_NAME" -- $t/test-core-*.sh $t/test-session.sh \
-            $t/test-steps.sh $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
+            $t/test-steps.sh $t/test-steps-watch.sh $t/test-steps-kinds.sh \
+            $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
 
   # The ebpf check of "kit trace" with the real bpftrace and sudo. The
   # runner account has "sudo -n". The test fails when bpftrace does not
@@ -320,12 +330,15 @@ jobs:
           echo "== raw.txt: lines that are not exec, fork or exit"
           awk -F '\t' '$2 != "exec" && $2 != "fork" && $2 != "exit"' "$RUNNER_TEMP/raw.txt" | tail -n 40
 
+  # One job for each PowerShell: the kit tests take 7 min to 18 min with
+  # each of them. One job with both took 32 min of its 35 min (2026-12-22).
   windows:
-    name: Windows (${{ matrix.os }})
+    name: Windows (${{ matrix.os }}, PowerShell ${{ matrix.ps }})
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025, windows-11-arm]
+        ps: ["7", "5.1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -333,15 +346,19 @@ jobs:
         with:
           persist-credentials: false
       - name: Scrub test (PowerShell 7)
+        if: matrix.ps == '7'
         shell: pwsh
         run: ./tools/test-scrub.ps1
       - name: Scrub test (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: powershell
         run: ./tools/test-scrub.ps1
       - name: Probe library test (PowerShell 7)
+        if: matrix.ps == '7'
         shell: pwsh
         run: ./tools/test-probe-lib.ps1
       - name: Probe library test (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: powershell
         run: ./tools/test-probe-lib.ps1
       # The tools of the test sessions (kit session). uv installs its own
@@ -373,17 +390,21 @@ jobs:
           Get-Command psmux | Format-List Source
           psmux -V
       - name: Scenario driver tests
+        if: matrix.ps == '7'
         shell: pwsh
         run: |
           & $env:AGENT_SIGNALS_PYTHON -I -m unittest discover -s scenarios/tests -v
           if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
       - name: Agent kit test (PowerShell 7)
+        if: matrix.ps == '7'
         shell: pwsh
         run: ./tools/test-agent-kit.ps1
       - name: Agent kit test (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: powershell
         run: ./tools/test-agent-kit.ps1
       - name: Probes
+        if: matrix.ps == '7'
         shell: bash
         run: |
           fail=0
@@ -393,6 +414,7 @@ jobs:
           done
           exit "$fail"
       - name: Probes (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: bash
         run: |
           fail=0
@@ -402,6 +424,7 @@ jobs:
           done
           exit "$fail"
       - name: Kit
+        if: matrix.ps == '7'
         shell: pwsh
         run: |
           ./probes/run.ps1 -All
@@ -409,6 +432,7 @@ jobs:
           Get-Content $f
           Remove-Item agent-signals-probe-windows-*.txt
       - name: Kit through the one-liner (PowerShell 7 and 5.1)
+        if: matrix.ps == '7'
         # The one-liner reads a local archive here, so the step needs no
         # network.
         shell: pwsh

@@ -126,13 +126,25 @@ func Build(root string) ([]File, error) {
 	return b.files, nil
 }
 
+// oldSite tells if dir holds the output of an earlier build. A folder that
+// is missing or empty is not an old site. Each other folder is an error.
+func oldSite(dir string) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && len(entries) == 0 {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Stat(filepath.Join(dir, marker)); err != nil {
+		return false, fmt.Errorf("the output folder %s is not empty and has no %s; remove it first", dir, marker)
+	}
+	return true, nil
+}
+
 // Write builds the site and writes it to out. It refuses to delete a folder
 // that is not the output of an earlier build.
 func Write(root, out string) (int, error) {
-	files, err := Build(root)
-	if err != nil {
-		return 0, err
-	}
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return 0, err
@@ -144,15 +156,24 @@ func Write(root, out string) (int, error) {
 	if rel, err := filepath.Rel(absOut, absRoot); err == nil && !strings.HasPrefix(rel, "..") {
 		return 0, fmt.Errorf("the output folder %s holds the repository; use a new folder", out)
 	}
-	if entries, err := os.ReadDir(absOut); err == nil && len(entries) > 0 {
-		if _, err := os.Stat(filepath.Join(absOut, marker)); err != nil {
-			return 0, fmt.Errorf("the output folder %s is not empty and has no %s; remove it first", out, marker)
-		}
+	// The build takes some seconds, so check the folder first. The check
+	// after the build is the one that permits the delete: the folder can
+	// change in that time. A failed build keeps the old output.
+	if _, err := oldSite(absOut); err != nil {
+		return 0, err
+	}
+	files, err := Build(root)
+	if err != nil {
+		return 0, err
+	}
+	old, err := oldSite(absOut)
+	if err != nil {
+		return 0, err
+	}
+	if old {
 		if err := os.RemoveAll(absOut); err != nil {
 			return 0, err
 		}
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, err
 	}
 	for _, f := range files {
 		p := filepath.Join(absOut, filepath.FromSlash(f.Path))

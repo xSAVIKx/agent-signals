@@ -81,10 +81,7 @@ func TestIconFiles(t *testing.T) {
 // Each page links the icons with a relative path, so that the browser
 // does not ask the parent site for /favicon.ico.
 func TestPagesLinkTheIcons(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	have := map[string]bool{}
 	for _, f := range files {
 		have[f.Path] = true

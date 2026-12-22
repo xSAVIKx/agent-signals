@@ -144,3 +144,12 @@ temp extra root, scrubbed before: /private/var/folders/<dir>/T/tmp.Kit0123456/ou
   id wrap twice: /var/folders/s2/kzd00y
   j50xgbwgc3
   ych10fqw0000gn end
+-rw-r--r-- 1 alice alice 220 notes.txt
+owner: alice:alice alice
+hosts: alice-mbp alice-mbp.local alice-mbp
+domains: CONTOSO CONTOSO\CONTOSO
+peers: 192.0.2.1 192.0.2.2,192.0.2.3 192.0.2.4
+local: 127.0.0.1 127.0.0.1 0.0.0.0 0.0.0.0 192.0.2.5
+keys: x/projects/one-a/projects/two-b/end
+plans: Claude Max Claude Pro Claude Max
+template: @K@ @S@ (stays)
