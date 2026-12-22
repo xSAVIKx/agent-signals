@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func gz(t testing.TB, b []byte) []byte {
@@ -69,6 +70,10 @@ func TestCursorHoldEndsWithAStop(t *testing.T) {
 	if _, err := io.ReadFull(resp.Body, got); err != nil || !bytes.Equal(got, beat) {
 		t.Fatalf("the first message is not a heartbeat: %x %v", got, err)
 	}
+	// The hold also ends after holdTime, with the same bytes and the same log
+	// line. Close the stream long before that: only the stop can end the turn.
+	limit := time.AfterFunc(holdTime/4, func() { resp.Body.Close() })
+	defer limit.Stop()
 	cursorAppend(t, base, "run-h", pb(field{4, []byte{}}), false)
 	rest := readEnvelopes(t, resp.Body, 3)
 	if !bytes.Equal(rest[0], cursorCheckpoint) || !bytes.Equal(rest[1], cursorTurnEnded) || rest[2] != nil {
