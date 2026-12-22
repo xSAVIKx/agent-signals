@@ -296,6 +296,48 @@ var (
 
 // TestSitePages checks each page of the real site: one h1, no skipped
 // heading level, and each internal link goes to a file and an ID that exist.
+func TestSnippet(t *testing.T) {
+	long := strings.Repeat("word ", 40)
+	for _, c := range []struct{ name, in, want string }{
+		{"short", "One sentence. Two.", "One sentence. Two."},
+		{"line ends", "One\n  sentence.", "One sentence."},
+		{"full sentences", "The first. The second. The " + long, "The first. The second."},
+		{"no sentence fits", long, strings.TrimSpace(strings.Repeat("word ", 32)) + "\u2026"},
+		{"a version is not a sentence end", "Version 1.2. of " + long, "Version 1.2. of " + strings.TrimSpace(strings.Repeat("word ", 28)) + "\u2026"},
+		{"one long word", strings.Repeat("\u00e9", 200), strings.Repeat("\u00e9", 159) + "\u2026"},
+		{"the sentence ends at the limit", strings.Repeat("a", 159) + ". B", strings.Repeat("a", 159) + "."},
+		{"exact length", strings.Repeat("a", 160), strings.Repeat("a", 160)},
+	} {
+		got := snippet(c.in)
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		if n := len([]rune(got)); n > snippetLen {
+			t.Errorf("%s: %d characters", c.name, n)
+		}
+	}
+}
+
+// Each page has one description, and a search engine can show all of it. The
+// 404 page has none: search engines do not list it.
+func TestEachPageHasAShortDescription(t *testing.T) {
+	for _, f := range realSite(t) {
+		if !strings.HasSuffix(f.Path, ".html") || f.Path == notFoundOut {
+			continue
+		}
+		m := descriptionPattern.FindAllSubmatch(f.Data, -1)
+		if len(m) != 1 {
+			t.Errorf("%s: %d descriptions", f.Path, len(m))
+			continue
+		}
+		if n := len([]rune(html.UnescapeString(string(m[0][1])))); n == 0 || n > snippetLen {
+			t.Errorf("%s: a description of %d characters", f.Path, n)
+		}
+	}
+}
+
+var descriptionPattern = regexp.MustCompile(`<meta name="description" content="([^"]*)">`)
+
 func TestSitePages(t *testing.T) {
 	files := realSite(t)
 	ids := map[string]map[string]bool{}
