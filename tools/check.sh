@@ -5,8 +5,10 @@
 #      sh tools/check.sh --list
 # CHECK_JOBS=N runs N checks at the same time (the default is 4).
 #
-# The script first runs the two sync scripts, so go/data and the data of the
-# Python library match the corpus. Commit those files too. Each check then
+# Before the checks go-library and python-library, the script runs the two sync
+# scripts, so go/data and the data of the Python library match the corpus.
+# Commit those files too. Do not run the script two times at the same time in
+# one checkout: the second run writes these copies again. Each check
 # prints one line: "ok", "skip" with the missing tool, or "FAIL". The output
 # of a failed check comes at the end.
 #
@@ -49,7 +51,7 @@ need() { command -v "$1" >/dev/null 2>&1 || { echo "no $1"; exit 77; }; }
 go_module() {
   need go
   cd "$1" || exit 1
-  out=$("$(go env GOROOT)/bin/gofmt" -l .)
+  out=$("$(go env GOROOT)/bin/gofmt" -l .) || exit 1
   [ -z "$out" ] || { echo "gofmt: $out"; exit 1; }
   go vet ./... && go test -count=1 ./...
 }
@@ -81,9 +83,13 @@ one() {
         # each one also gets the libraries.
         split=
         [ "$area" != tools/agent-kit-tests ] || split='-n 8 -P 2'
+        list=$CHECK_TMP/shellcheck.$(echo "$area" | tr / .)
         # shellcheck disable=SC2086
-        git ls-files -z "$@" | xargs -0 $split shellcheck --severity=warning \
-          probes/agent/lib.sh tools/agent-kit-tests/*lib.sh &
+        {
+          git ls-files -z "$@" >"$list" && [ -s "$list" ] || { echo "no file list for $area"; exit 1; }
+          xargs -0 $split shellcheck --severity=warning \
+            probes/agent/lib.sh tools/agent-kit-tests/*lib.sh <"$list"
+        } &
         pids="$pids $!"
       done
       for p in $pids; do wait "$p" || rc=1; done
@@ -128,17 +134,62 @@ known=$(names)
 for n in "$@"; do
   echo "$known" | grep -qxF -- "$n" || { echo "no check with the name $n. Run: sh tools/check.sh --list" >&2; exit 2; }
 done
+jobs=${CHECK_JOBS:-4}
+case $jobs in
+  [1-9] | [1-9][0-9]) ;;
+  *) echo "bad CHECK_JOBS: $jobs" >&2; exit 2 ;;
+esac
 CHECK_TMP=$(mktemp -d) || exit 1
 export CHECK_TMP
-trap 'rm -rf "$CHECK_TMP"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
-for s in sync-go-data sync-python-data; do
-  sh "tools/$s.sh" >"$CHECK_TMP/$s.log" 2>&1 || { cat "$CHECK_TMP/$s.log"; echo "FAIL  $s"; exit 1; }
-done
-if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else echo "$known"; fi |
-  xargs -n 1 -P "${CHECK_JOBS:-4}" sh tools/check.sh --one
+# tree PID: PID and each process below it, the parent before its children.
+tree() {
+  echo "$1"
+  for child in $(ps -e -o pid= -o ppid= | awk -v p="$1" '$2 == p { print $1 }'); do tree "$child"; done
+}
+# stop STATUS: stop the checks that run, wait for their end, and exit.
+runner=
+stop() {
+  trap '' INT TERM
+  if [ -n "$runner" ]; then
+    left=$(tree "$runner")
+    sig=TERM
+    n=0
+    while [ -n "$left" ] && [ "$n" -lt 100 ]; do
+      [ "$n" -lt 50 ] || sig=KILL
+      now=
+      for p in $left; do kill -s "$sig" "$p" 2>/dev/null && now="$now $p"; done
+      left=$now
+      [ -z "$left" ] || sleep 0.1
+      n=$((n + 1))
+    done
+  fi
+  exit "$1"
+}
+trap 'rm -rf "$CHECK_TMP"' EXIT
+trap 'stop 130' INT
+trap 'stop 143' TERM
+
+case " $* " in
+  '  ' | *' go-library '* | *' python-library '*)
+    for s in sync-go-data sync-python-data; do
+      sh "tools/$s.sh" >"$CHECK_TMP/$s.log" 2>&1 || { cat "$CHECK_TMP/$s.log"; echo "FAIL  $s"; exit 1; }
+    done
+    ;;
+esac
+# The checks run in the background, so that a signal reaches this script at
+# once.
+if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else echo "$known"; fi >"$CHECK_TMP/names"
+# The temporary files of the checks go below CHECK_TMP. So nothing stays when a
+# signal stops a check that then cannot remove its own.
+mkdir "$CHECK_TMP/tmp" || exit 1
+TMPDIR=$CHECK_TMP/tmp xargs -n 1 -P "$jobs" sh tools/check.sh --one <"$CHECK_TMP/names" &
+runner=$!
+wait "$runner"
+rc=$?
+runner=
+# A worker exits 0 also when its check failed.
+[ "$rc" -eq 0 ] || echo "FAIL  xargs did not run all checks (exit $rc)"
 if [ -f "$CHECK_TMP/failed" ]; then
   while read -r n; do
     echo
@@ -148,3 +199,4 @@ if [ -f "$CHECK_TMP/failed" ]; then
   done <"$CHECK_TMP/failed"
   exit 1
 fi
+[ "$rc" -eq 0 ]
