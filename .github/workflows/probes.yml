@@ -209,7 +209,8 @@ jobs:
         run: |
           t=tools/agent-kit-tests
           sh tools/test-shells.sh "$SHELL_NAME" -- $t/test-core-*.sh $t/test-session.sh \
-            $t/test-steps.sh $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
+            $t/test-steps.sh $t/test-steps-watch.sh $t/test-steps-kinds.sh \
+            $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
 
   # The ebpf check of "kit trace" with the real bpftrace and sudo. The
   # runner account has "sudo -n". The test fails when bpftrace does not

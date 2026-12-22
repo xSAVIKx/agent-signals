@@ -82,7 +82,7 @@ tidy() {
 take() { (set -C; : >"$1") 2>/dev/null; }
 
 # work FILE...: take the next file that no worker took, run it, and print
-# its output. test-steps.sh takes the longest time, so it goes first. On
+# its output. The test-steps files take the longest time, so they go first. On
 # TERM, a worker stops its test file, waits for its end, and ends. A test
 # file stops its processes and deletes its folder on TERM.
 work() {
@@ -94,7 +94,7 @@ work() {
     for t in "$@"; do
       i=$((i + 1))
       case $turn:${t##*/} in
-        first:test-steps.sh | rest:*) ;;
+        first:test-steps*.sh | rest:*) ;;
         *) continue ;;
       esac
       [ -z "$stopped" ] || return 0

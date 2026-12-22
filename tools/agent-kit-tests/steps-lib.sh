@@ -77,6 +77,11 @@ have() {
   esac
 }
 
+# last_backend: the last backend that can run here, or nothing.
+last_backend() {
+  if have pty; then echo pty; elif have tmux; then echo tmux; fi
+}
+
 # pids_run: each pid of $run/pids/ that still runs.
 pids_run() {
   for f in "$run"/pids/*; do
