@@ -16,6 +16,10 @@ findings 33 to 55 are new on 2026-12-17. The files of 2026-11-04 and
 
 ## Versions
 
+`python3 -I tools/version-drift.py` prints a table of the corpus versions
+and the newest releases of today, for each agent of the corpus. The table
+below is from 2026-12-17.
+
 "Newest in facts" is the highest version that a fact names for that agent.
 "Newest in corpus" is the highest `agent_version` or `version` in
 `corpus/<agent>/` on this branch, with the kit screens of pull request
