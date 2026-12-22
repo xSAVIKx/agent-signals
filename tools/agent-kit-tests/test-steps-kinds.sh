@@ -74,6 +74,13 @@ EOF
   expect_line "stream: the file has the busy screen" '^################ screen: busy$' "$f"
   expect_line "stream: Escape ended the stream" '^interrupted$' "$f"
 
+  # The same stream with slow screen reads: 4 reads of 2 s do not fit in the
+  # limit of 4 s. On macos-26-intel, a step failed with no-busy in this way
+  # (2026-12-22).
+  (WATCH=4 && AGENT_SIGNALS_SLOW_READ=2000 && export WATCH AGENT_SIGNALS_SLOW_READ && kitx step "interrupt-claude@$ran") >"$T/step" 2>&1
+  expect_code "slow stream: the step exits 0" 0 $?
+  expect_line "slow stream: the screen changes saw it" "busy: seen by screen changes$" "$T/step"
+
   # new-chat needs a screen with no prompt text.
   stub_set STUB_KEEP=yes
   WATCH=4 kitx step "new-chat-claude@$ran" >"$T/step" 2>&1
