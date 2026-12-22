@@ -26,10 +26,10 @@ leak_env() {
 (cd "$T/out" && leak_env sh "$ROOT/probes/agent/kit.sh" start --out "$T/out") >"$T/log" 2>&1
 expect_code "kit start exits 0" 0 $?
 run=$(run_of "$T/out")
-(cd "$T/out" && leak_env sh "$ROOT/probes/agent/kit.sh" step probe@none </dev/null) >"$T/log" 2>&1
+(cd "$T/out" && AGENT_SIGNALS_RUN=$(run_of .) leak_env sh "$ROOT/probes/agent/kit.sh" step probe@none </dev/null) >"$T/log" 2>&1
 expect_code "kit step probe@none exits 0" 0 $?
 expect_line "the probe read the fake home" '^################ claude$' "$run/01-probe@none.txt"
-(cd "$T/out" && leak_env sh "$ROOT/probes/agent/kit.sh" check) >"$T/log" 2>&1
+(cd "$T/out" && AGENT_SIGNALS_RUN=$(run_of .) leak_env sh "$ROOT/probes/agent/kit.sh" check) >"$T/log" 2>&1
 expect_code "kit check passes" 0 $?
 grep '^check: ' "$T/log" | grep -v '^check: ok$' | sed 's/^/  /'
 

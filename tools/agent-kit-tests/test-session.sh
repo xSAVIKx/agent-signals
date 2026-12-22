@@ -2,6 +2,8 @@
 # kit session on the tmux and the pty backends, with the stub agent.
 # A backend whose tool is missing prints "skip:" and its cases do not run.
 . "$ROOT/tools/agent-kit-tests/lib.sh"
+. "$ROOT/tools/agent-kit-tests/core-lib.sh"
+kit_copy "$T/kit"
 
 stub=$ROOT/tools/testdata/agent-kit/stub-agent.sh
 
@@ -169,11 +171,12 @@ for via in tmux pty; do
   if [ -e "$run/work/k1" ]; then fail "$via: a stop after --keep deletes the work folder" "it stays"; else pass "$via: a stop after --keep deletes the work folder"; fi
 
   # test_session_across_shells: each command in a new shell, with the run
-  # found only from the file .agent-signals-run.
+  # found only from the file .agent-signals-run. The copy of the kit has no
+  # run file, also when another test starts a run.
   mkdir "$T/cwd-$via"
   echo "$run" >"$T/cwd-$via/.agent-signals-run"
   in_new_shell() {
-    (cd "$T/cwd-$via" && AGENT_SIGNALS_RUN='' sh -c 'sh "$0" session "$@"' "$ROOT/probes/agent/kit.sh" "$@")
+    (cd "$T/cwd-$via" && AGENT_SIGNALS_RUN='' sh -c 'sh "$0" session "$@"' "$T/kit/probes/agent/kit.sh" "$@")
   }
   in_new_shell start s2 stub --via "$via" --cmd "sh '$stub'" >"$T/out" 2>&1 &&
     in_new_shell wait s2 'stub idle' 30 >>"$T/out" 2>&1 &&
