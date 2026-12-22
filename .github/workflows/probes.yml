@@ -140,6 +140,9 @@ jobs:
       - name: Agent kit test
         env:
           KIT_TEST_SHARD: ${{ matrix.shard }}
+          # Two test files at the same time: the tests sleep most of the
+          # time. ubuntu-slim has 1 vCPU, and its four jobs share the files.
+          KIT_TEST_JOBS: ${{ matrix.shard && '1' || '2' }}
         run: sh tools/test-agent-kit.sh
       # A full disk in the run folder. The test needs a small tmpfs, and
       # the mount needs sudo, so it runs on one Linux image only.
@@ -201,10 +204,13 @@ jobs:
       - name: Kit tests with the shell
         env:
           SHELL_NAME: ${{ matrix.shell }}
+          # Two test files at the same time, as in the unix job.
+          KIT_TEST_JOBS: "2"
         run: |
           t=tools/agent-kit-tests
           sh tools/test-shells.sh "$SHELL_NAME" -- $t/test-core-*.sh $t/test-session.sh \
-            $t/test-steps.sh $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
+            $t/test-steps.sh $t/test-steps-watch.sh $t/test-steps-kinds.sh \
+            $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
 
   # The ebpf check of "kit trace" with the real bpftrace and sudo. The
   # runner account has "sudo -n". The test fails when bpftrace does not

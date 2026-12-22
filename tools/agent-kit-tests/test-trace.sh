@@ -211,7 +211,7 @@ if [ -z "$(trace_pids)" ]; then pass "failed step: no trace pid stays"; else fai
 # A step that skips before a session starts: the terminal check gets the
 # reason no-cast. The agent must not be on PATH.
 if [ -z "$(PATH="$B:$SYS_PATH" command -v codex)" ]; then
-  (cd "$D" && HOME=$H PATH="$B:$SYS_PATH" AGENT_SIGNALS_WATCH=3 sh "$ROOT/probes/agent/kit.sh" trace permission-codex@tmux </dev/null) >"$T/t5" 2>&1
+  (cd "$D" && HOME=$H AGENT_SIGNALS_RUN=$(run_of .) PATH="$B:$SYS_PATH" AGENT_SIGNALS_WATCH=3 sh "$ROOT/probes/agent/kit.sh" trace permission-codex@tmux </dev/null) >"$T/t5" 2>&1
   expect_code "skipped step: exit 3" 3 $?
   j=$run/traces/06-permission-codex@tmux/trace.json
   want "skipped step: terminal no-cast" "$j" '{"check": "terminal", "reason": "no-cast"} in d["meta"]["skipped"] and d["terminal"] is None'
@@ -238,7 +238,7 @@ if [ ! -e "$run/.trace" ]; then pass "the first trace deletes RUN/.trace"; else 
 
 # TERM while the step runs: the trace stops the step, its session and the
 # recorders, and deletes RUN/.trace. "exec" makes $! the pid of trace.sh.
-(cd "$D" && HOME=$H PATH="$B:$PATH" AGENT_SIGNALS_WATCH=30 exec sh "$ROOT/probes/agent/kit.sh" trace permission-claude@tmux </dev/null) >"$T/t9" 2>&1 &
+(cd "$D" && HOME=$H AGENT_SIGNALS_RUN=$(run_of .) PATH="$B:$PATH" AGENT_SIGNALS_WATCH=30 exec sh "$ROOT/probes/agent/kit.sh" trace permission-claude@tmux </dev/null) >"$T/t9" 2>&1 &
 tpid=$!
 bg_pid "$tpid"
 n=0
@@ -257,7 +257,7 @@ if [ -f "$run/sessions/permission-claude-tmux/stopped" ]; then pass "TERM: the s
 # KILL of "kit trace": no trap runs. The recorders see that their parent
 # is gone and stop. The file watcher deletes its folder in /tmp. The next
 # "kit trace" removes RUN/.trace.
-(cd "$D" && HOME=$H PATH="$B:$PATH" AGENT_SIGNALS_WATCH=30 exec sh "$ROOT/probes/agent/kit.sh" trace permission-claude@tmux </dev/null) >"$T/tk" 2>&1 &
+(cd "$D" && HOME=$H AGENT_SIGNALS_RUN=$(run_of .) PATH="$B:$PATH" AGENT_SIGNALS_WATCH=30 exec sh "$ROOT/probes/agent/kit.sh" trace permission-claude@tmux </dev/null) >"$T/tk" 2>&1 &
 kpid=$!
 bg_pid "$kpid"
 n=0
@@ -381,7 +381,7 @@ mkdir -p "$R"
 D2=$T/out2
 mkdir -m 0700 "$D2"
 kitr() {
-  (cd "$D2" && HOME=$R PATH="$B:$PATH" AGENT_SIGNALS_WATCH=6 \
+  (cd "$D2" && HOME=$R AGENT_SIGNALS_RUN=$(run_of . 2>/dev/null) PATH="$B:$PATH" AGENT_SIGNALS_WATCH=6 \
     KITSH=$ROOT/probes/agent/kit.sh "$T/orch/claude" "$@" </dev/null)
 }
 kitr start --home real --out "$D2" >"$T/log" 2>&1
@@ -436,7 +436,7 @@ fi
 D3=$T/out3
 mkdir -m 0700 "$D3"
 kitt() {
-  (cd "$D3" && HOME=$H PATH="$B:$PATH" AGENT_SIGNALS_WATCH=6 \
+  (cd "$D3" && HOME=$H AGENT_SIGNALS_RUN=$(run_of . 2>/dev/null) PATH="$B:$PATH" AGENT_SIGNALS_WATCH=6 \
     KITSH=$ROOT/probes/agent/kit.sh "$T/orch/claude" "$@" </dev/null)
 }
 kitt start --home throwaway --out "$D3" >"$T/log" 2>&1

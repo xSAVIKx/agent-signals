@@ -13,10 +13,7 @@ var ldPattern = regexp.MustCompile(`(?s)<script type="application/ld\+json">(.*?
 // the home page holds the WebSite, Dataset and SoftwareSourceCode nodes, and
 // that each other page is a WebPage with its canonical address.
 func TestJSONLD(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	for _, f := range files {
 		if !strings.HasSuffix(f.Path, ".html") {
 			continue

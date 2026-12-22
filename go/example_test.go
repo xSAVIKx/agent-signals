@@ -10,6 +10,9 @@ import (
 
 // classify is a fake reader. A real tool puts its own classifier here.
 func classify(screen []byte) string {
+	if bytes.Contains(screen, []byte("Send or clear your message")) {
+		return "DIALOG_OVER_BOX"
+	}
 	if bytes.Contains(screen, []byte("Do you want")) {
 		return "PERMISSION"
 	}
@@ -59,9 +62,9 @@ func TestFakeClassifier(t *testing.T) {
 				t.Skip(s.KnownFalsePositiveReason)
 			}
 			got := classify(s.Bytes)
-			// The fake classifier knows only one state. A real one must match all.
-			if got == "PERMISSION" && s.Expect.State != "PERMISSION" {
-				t.Errorf("classified %s as PERMISSION, want %s", s.Slug, s.Expect.State)
+			// The fake classifier knows only two states. A real one must match all.
+			if got != "UNKNOWN" && s.Expect.State != got {
+				t.Errorf("classified %s as %s, want %s", s.Slug, got, s.Expect.State)
 			}
 		})
 	}

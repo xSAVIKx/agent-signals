@@ -44,9 +44,12 @@ D=$T/out
 mkdir -m 0700 "$D"
 
 # kitx ARGS: run "kit ARGS" below the fake orchestrator, in $D, with the
-# fake home, the fake agents first on PATH, no stdin and short waits.
+# fake home, the fake agents first on PATH, no stdin and short waits. It
+# names the run of $D: another test file can start a run at the same time,
+# and the newest run of the kit folder is then not the run of this file.
 kitx() {
   (cd "$D" && HOME=$H PATH="$B:$PATH" AGENT_SIGNALS_WATCH=${WATCH:-10} \
+    AGENT_SIGNALS_RUN=${AGENT_SIGNALS_RUN:-$(head -n 1 .agent-signals-run 2>/dev/null)} \
     KITSH=${KITSH:-$ROOT/probes/agent/kit.sh} "$T/orch/claude" "$@" </dev/null)
 }
 
@@ -72,6 +75,11 @@ have() {
         python3 -c 'import pyte, wcwidth' >/dev/null 2>&1
       ;;
   esac
+}
+
+# last_backend: the last backend that can run here, or nothing.
+last_backend() {
+  if have pty; then echo pty; elif have tmux; then echo tmux; fi
 }
 
 # pids_run: each pid of $run/pids/ that still runs.

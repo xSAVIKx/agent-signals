@@ -106,14 +106,15 @@ path_without() {
 
 # missing NAME BACKEND WANT-CODE WANT-REASON TOOL...: run the step on
 # BACKEND with a PATH with no TOOL, and check the exit code, the step line
-# and the manifest line. WANT-REASON "-" is no reason.
+# and the manifest line. WANT-REASON "-" is no reason: the dialog must show
+# before the watch ends. With 4 s, ubuntu-slim (1 vCPU) gave no-dialog once.
 missing() {
   _name=$1 _bk=$2 _st=permission-claude@$2 _code=$3 _why=$4
   shift 4
   _re=" $_why"
   [ "$_why" = - ] && _re=
   _n0=$(steps_of "$run" permission-claude)
-  (PATH=$(path_without "$@"); WATCH=4 kitx step "$_st") >"$T/step" 2>&1
+  (PATH=$(path_without "$@"); WATCH=8 kitx step "$_st") >"$T/step" 2>&1
   expect_code "$_name: the step exits $_code" "$_code" $?
   expect_line "$_name: the step line" "^step: $_st [a-z]+$_re\$" "$T/step"
   grep -Eq "^step: $_st [a-z]+$_re\$" "$T/step" || show "$T/step"

@@ -201,6 +201,15 @@ folder. `AGENT_SIGNALS_WORK=in-run` keeps them in `RUN/work` (the tests use
 it). The stop deletes the work folder, and then each empty folder above it
 up to `agent-signals-work`.
 
+An agent reads the settings files in the folders above its work folder.
+So with a `throwaway` or a `fixture` home and a work folder in the real
+home, an agent can read the settings of the real home as project files.
+`kit start` gives a caution when the real home has a settings folder of an
+agent. It does not refuse the run: a run folder in the home is usual, and
+the conditions of each step name the project files. To prevent it, set
+`AGENT_SIGNALS_WORK` to a folder out of the home and out of the temp
+folders. The Windows kit does not have this caution yet.
+
 On Windows, `pwsh -File` can split an argument that starts with `-` and
 holds `:`. So the steps give the words of the column `args` to
 `session.ps1` as `--args64`, the base64 of the UTF-8 text.
