@@ -15,7 +15,8 @@ first-run scenario.
    it makes.
 3. Add the probes. Follow `tasks/add-a-probe.md`.
 4. Add `corpus/<agent>/` only when you have a measured screen. Follow
-   `docs/format.md`.
+   `docs/format.md`. Add the install source of the agent to
+   `tools/version-drift.py`.
 5. Add a scenario in `scenarios/<agent>/` when a signal needs an action.
    Follow `scenarios/README.md`. A scenario that needs a model turn says
    so in its header, with its cost.

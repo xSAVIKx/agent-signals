@@ -319,6 +319,10 @@ func (s *server) cursorRun(w http.ResponseWriter, r *http.Request, rpc string, b
 		b, _ := pbGet(msgs[0], 1)
 		rid = string(b)
 	}
+	// Before the headers: a client that has the headers of two streams
+	// knows which stream is the newest.
+	q := s.runs.queue(rid)
+	stream := s.runs.newStream(rid)
 	w.Header().Set("Content-Type", "application/connect+proto")
 	w.WriteHeader(http.StatusOK)
 	// Send the headers now, as the client waits for them before it appends
@@ -337,8 +341,6 @@ func (s *server) cursorRun(w http.ResponseWriter, r *http.Request, rpc string, b
 		return nil
 	}
 	s.note("POST %s start", rpc)
-	q := s.runs.queue(rid)
-	stream := s.runs.newStream(rid)
 
 	// take returns the next client message, or nil after TIMEOUT.
 	take := func(timeout time.Duration) ([]byte, error) {

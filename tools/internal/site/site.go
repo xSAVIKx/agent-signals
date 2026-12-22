@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 //go:embed templates/*.html
@@ -304,6 +305,7 @@ func (b *builder) load() error {
 		"github":    func(p string) string { return GitHubBlob + p },
 		"abs":       func(p string) string { return BaseURL + p },
 		"join":      strings.Join,
+		"snippet":   snippet,
 		"screenTxt": func(b []byte) string { s, _ := ScreenText(b); return s },
 		"factURL":   func(from string, n int) string { return b.factURL(from, n) },
 		"factTitle": func(n int) string { return b.factMap[n].title },
@@ -453,6 +455,10 @@ func (b *builder) docs() error {
 		}
 		p := page{Out: d.Out, Title: doc.Title, Description: doc.Lead, Section: d.Section, Source: d.Src,
 			Crumbs: crumbs, Body: doc.Body, Markdown: md}
+		if p.Description == "" && d.Section == "releases" {
+			// A changelog starts with a version heading, so it has no lead.
+			p.Description = d.Title + " of agent-signals: the changes of each version, the newest first."
+		}
 		if err := b.exec(p, "doc.html", struct {
 			page
 			Doc Doc
@@ -656,6 +662,49 @@ func (b *builder) tasksPages() error {
 // release is one package that release-please releases.
 type release struct {
 	Name, Path, Version, Tag, Changelog string
+}
+
+// snippetLen is the most characters of a description in the head of a page.
+// Search engines and link previews cut a longer text at about this length.
+const snippetLen = 160
+
+// snippet gives the first full sentences of s that fit in snippetLen
+// characters. When the first sentence is too long, it ends after a word
+// with an ellipsis. The page itself shows the full text.
+func snippet(s string) string {
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) <= snippetLen {
+		return string(r)
+	}
+	sentence, word := 0, 0
+	for i := 1; i <= snippetLen; i++ {
+		if r[i] != ' ' {
+			continue
+		}
+		if i < snippetLen {
+			word = i
+		}
+		if sentenceEnd(string(r[:i])) && unicode.IsUpper(r[i+1]) {
+			sentence = i
+		}
+	}
+	if sentence > 0 {
+		return string(r[:sentence])
+	}
+	if word == 0 {
+		word = snippetLen - 1
+	}
+	return strings.TrimRight(string(r[:word]), ",;:(") + "\u2026"
+}
+
+// sentenceEnd tells if s ends with a full sentence. Quotes and brackets can
+// follow the mark. The abbreviations "e.g." and "i.e." are not an end.
+func sentenceEnd(s string) bool {
+	s = strings.TrimRight(s, "\"')]\u201d\u2019")
+	if strings.HasSuffix(s, "e.g.") || strings.HasSuffix(s, "i.e.") {
+		return false
+	}
+	return strings.HasSuffix(s, ".") || strings.HasSuffix(s, "?") || strings.HasSuffix(s, "!")
 }
 
 // releases lists the packages of release-please-config.json, with the
