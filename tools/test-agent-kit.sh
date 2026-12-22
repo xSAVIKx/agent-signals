@@ -146,4 +146,5 @@ for t in "$@"; do
   fi
 done
 tidy
-exit "$fail"
+# A signal can come after the check above.
+exit "${status:-$fail}"

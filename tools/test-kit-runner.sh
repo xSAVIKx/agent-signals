@@ -11,7 +11,16 @@ clean() {
   rm -f "$d/a.sh" "$d/b.sh" "$d/bad.sh" "$d/test-steps.sh" "$d/slow.sh" "$d/out" "$d/slow.pid" "$d/order" "$d/pids.sh" "$d/pids"
   rmdir "$d/tmp" "$d"
 }
+# p is the runner in the background. A signal to this test stops it, and
+# the runner stops its test files.
+p=
+halt() {
+  if [ -n "$p" ]; then kill "$p" 2>/dev/null; wait "$p"; fi
+  exit "$1"
+}
 trap clean EXIT
+trap 'halt 130' INT
+trap 'halt 143' TERM
 fail=0
 check() {
   if [ "$2" = "$3" ]; then echo "pass: $1"; else echo "fail: $1: got '$2', want '$3'"; fail=1; fi
@@ -77,6 +86,7 @@ if [ -n "$slow" ] && kill -0 "$slow" 2>/dev/null; then echo "pass: TERM: the tes
 kill "$p"
 wait "$p"
 check "TERM: exit 143" "$?" 143
+p=
 if [ -n "$slow" ] && kill -0 "$slow" 2>/dev/null; then echo "fail: TERM: the test file stops: it runs"; fail=1; else echo "pass: TERM: the test file stops"; fi
 
 # A TERM at different times after the start, also before a worker knows its
@@ -95,10 +105,13 @@ for wait_s in 0 0.01 0.02 0.03 0.04 0.05 0.06 0.08 0.1 0.15; do
   sleep "$wait_s"
   kill "$p"
   wait "$p"
+  p=
+  # Now, and not after the last try: a test file ends after 10 s.
+  while read -r q; do
+    if kill -0 "$q" 2>/dev/null; then bad="$bad $q"; kill "$q"; fi
+  done <"$d/pids"
+  : >"$d/pids"
 done
-while read -r q; do
-  if kill -0 "$q" 2>/dev/null; then bad="$bad $q"; kill "$q"; fi
-done <"$d/pids"
 check "TERM at 10 different times: no test file runs on" "$bad" ""
 check "the runner leaves no temp file" "$(find "$d/tmp" -mindepth 1 | wc -l | tr -d ' ')" 0
 exit "$fail"
