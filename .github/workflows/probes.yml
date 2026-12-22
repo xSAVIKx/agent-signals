@@ -330,12 +330,15 @@ jobs:
           echo "== raw.txt: lines that are not exec, fork or exit"
           awk -F '\t' '$2 != "exec" && $2 != "fork" && $2 != "exit"' "$RUNNER_TEMP/raw.txt" | tail -n 40
 
+  # One job for each PowerShell: the kit tests take 7 min to 18 min with
+  # each of them. One job with both took 32 min of its 35 min (2026-12-22).
   windows:
-    name: Windows (${{ matrix.os }})
+    name: Windows (${{ matrix.os }}, PowerShell ${{ matrix.ps }})
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025, windows-11-arm]
+        ps: ["7", "5.1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -343,15 +346,19 @@ jobs:
         with:
           persist-credentials: false
       - name: Scrub test (PowerShell 7)
+        if: matrix.ps == '7'
         shell: pwsh
         run: ./tools/test-scrub.ps1
       - name: Scrub test (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: powershell
         run: ./tools/test-scrub.ps1
       - name: Probe library test (PowerShell 7)
+        if: matrix.ps == '7'
         shell: pwsh
         run: ./tools/test-probe-lib.ps1
       - name: Probe library test (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: powershell
         run: ./tools/test-probe-lib.ps1
       # The tools of the test sessions (kit session). uv installs its own
@@ -383,17 +390,21 @@ jobs:
           Get-Command psmux | Format-List Source
           psmux -V
       - name: Scenario driver tests
+        if: matrix.ps == '7'
         shell: pwsh
         run: |
           & $env:AGENT_SIGNALS_PYTHON -I -m unittest discover -s scenarios/tests -v
           if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
       - name: Agent kit test (PowerShell 7)
+        if: matrix.ps == '7'
         shell: pwsh
         run: ./tools/test-agent-kit.ps1
       - name: Agent kit test (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: powershell
         run: ./tools/test-agent-kit.ps1
       - name: Probes
+        if: matrix.ps == '7'
         shell: bash
         run: |
           fail=0
@@ -403,6 +414,7 @@ jobs:
           done
           exit "$fail"
       - name: Probes (Windows PowerShell 5.1)
+        if: matrix.ps == '5.1'
         shell: bash
         run: |
           fail=0
@@ -412,6 +424,7 @@ jobs:
           done
           exit "$fail"
       - name: Kit
+        if: matrix.ps == '7'
         shell: pwsh
         run: |
           ./probes/run.ps1 -All
@@ -419,6 +432,7 @@ jobs:
           Get-Content $f
           Remove-Item agent-signals-probe-windows-*.txt
       - name: Kit through the one-liner (PowerShell 7 and 5.1)
+        if: matrix.ps == '7'
         # The one-liner reads a local archive here, so the step needs no
         # network.
         shell: pwsh
