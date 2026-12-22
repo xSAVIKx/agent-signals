@@ -327,6 +327,25 @@ expect_code "no owner: stop --all exits 0" 0 $?
 expect_line "no owner: an old folder is removed" '^kit: removed the folder of a stopped trace' "$T/tn2"
 if [ ! -e "$run/.trace" ]; then pass "no owner: no RUN/.trace stays"; else fail "no owner: no RUN/.trace stays" "it exists"; fi
 
+# Two traces at the same time, with a mkdir that gives both the folder, as
+# the uutils mkdir can. The fake mkdir is the other trace: it makes the
+# folder and its lock file, and exits 0. This trace must stop, and must
+# leave the folder of the other trace.
+cat >"$B/mkdir" <<'EOF'
+#!/bin/sh
+PATH=/usr/bin:/bin
+mkdir "$@" || exit $?
+case $* in */.trace) : >"$1/.lock" ;; esac
+EOF
+chmod +x "$B/mkdir"
+kitx trace permission-claude@tmux --checks terminal >"$T/tl" 2>&1
+expect_code "two traces: the second exits 2" 2 $?
+rm "$B/mkdir"
+expect_line "two traces: the text" 'another trace runs in this run' "$T/tl"
+if [ -f "$run/.trace/.lock" ]; then pass "two traces: the folder of the first stays"; else fail "two traces: the folder of the first stays" "no lock file"; fi
+touch -t 202001010000 "$run/.trace"
+kitx session stop --all >"$T/tl2" 2>&1
+
 # An owner file with the pid 0 and no start time is a bad owner file: an
 # old folder is removed (kill -0 0 always works).
 mkdir "$run/.trace"
