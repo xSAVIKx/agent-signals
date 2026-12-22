@@ -91,6 +91,74 @@ func TestAScreenWithoutMetadataIsAProblem(t *testing.T) {
 	wantOne(t, check(t, root), "corpus/claude/screens/lonely.screen", "no lonely.yaml")
 }
 
+func TestAnUnexpectedFileOrFolderIsAProblem(t *testing.T) {
+	const screens = "corpus/claude/screens"
+	for _, c := range []struct{ file, path, want string }{
+		{"corpus/notes.md", "corpus/notes.md", "one folder per agent"},
+		{screens + "/notes.md", screens + "/notes.md", "unexpected file"},
+		{screens + "/more/notes.md", screens + "/more", "unexpected folder"},
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			root := corpus(t)
+			write(t, root, c.file, "text\n")
+			wantOne(t, check(t, root), c.path, c.want)
+		})
+	}
+}
+
+// A file that the check cannot read must be a problem, not a pass.
+func TestAMissingOrUnreadableFileIsAProblem(t *testing.T) {
+	const (
+		screen   = "corpus/claude/screens/ask.screen"
+		meta     = "corpus/claude/screens/ask.yaml"
+		coverage = "corpus/claude/coverage.yaml"
+		trace    = "traces/claude/2.1.319/permission/trace.json"
+	)
+	remove := func(path string) func(*testing.T, string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(path))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// A symbolic link with no target is in the folder, but nobody can read it.
+	link := func(path string) func(*testing.T, string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			write(t, root, path, "")
+			remove(path)(t, root)
+			if err := os.Symlink("none", filepath.Join(root, filepath.FromSlash(path))); err != nil {
+				t.Skip(err)
+			}
+		}
+	}
+	text := func(path, content string) func(*testing.T, string) {
+		return func(t *testing.T, root string) { t.Helper(); write(t, root, path, content) }
+	}
+	for _, c := range []struct {
+		name, path string
+		change     func(*testing.T, string)
+	}{
+		{"no coverage file", coverage, remove(coverage)},
+		{"coverage is not YAML", coverage, text(coverage, "agent: [\n")},
+		{"no screens folder", "corpus/claude/screens", remove("corpus/claude/screens")},
+		{"metadata is not YAML", meta, text(meta, "agent: [\n")},
+		{"a trace is not JSON", trace, text(trace, "{\n")},
+		{"no handoff cases", handoffDir + "/cases.json", text(handoffDir+"/README.md", "text\n")},
+		{"no limit cases", limitDir + "/cases.json", text(limitDir+"/README.md", "text\n")},
+		{"a screen cannot be read", screen, link(screen)},
+		{"metadata cannot be read", meta, link(meta)},
+		{"a trace cannot be read", trace, link(trace)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := corpus(t)
+			c.change(t, root)
+			wantOne(t, check(t, root), c.path, "")
+		})
+	}
+}
+
 func TestMetadataWithoutAScreenIsAProblem(t *testing.T) {
 	root := corpus(t)
 	write(t, root, "corpus/claude/screens/lonely.yaml", goodMeta)
