@@ -422,6 +422,32 @@ func TestWriteRefusesAForeignFolder(t *testing.T) {
 	}
 }
 
+// TestOldSite reads one folder in the states that it can have before and
+// after a build.
+func TestOldSite(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "out")
+	check := func(state string, want, wantErr bool) {
+		t.Helper()
+		if got, err := oldSite(dir); got != want || (err != nil) != wantErr {
+			t.Errorf("%s: %v, %v", state, got, err)
+		}
+	}
+	check("missing", false, false)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	check("empty", false, false)
+	for _, f := range []struct {
+		name string
+		old  bool
+	}{{"keep.txt", false}, {marker, true}} {
+		if err := os.WriteFile(filepath.Join(dir, f.name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		check("with "+f.name, f.old, !f.old)
+	}
+}
+
 // TestWriteKeepsTheOldSiteWhenTheBuildFails gives Write an old output folder
 // and a root that is not the repository.
 func TestWriteKeepsTheOldSiteWhenTheBuildFails(t *testing.T) {
