@@ -242,8 +242,13 @@ func loadScreen(dir, agent, slug string) (Screen, error) {
 	if f.Agent != agent {
 		return Screen{}, fmt.Errorf("agentsignals: %s/%s has agent %q", agent, slug, f.Agent)
 	}
+	return f.screen(slug, bytes), nil
+}
+
+// screen gives the public form of the metadata.
+func (f screenFile) screen(slug string, bytes []byte) Screen {
 	s := Screen{
-		Agent: agent, Slug: slug, AgentVersion: f.AgentVersion,
+		Agent: f.Agent, Slug: slug, AgentVersion: f.AgentVersion,
 		Measured: f.Measured, Capture: f.Capture, Provenance: f.Provenance,
 		Edits: f.Edits, DerivedFrom: f.DerivedFrom, Description: f.Description,
 		ValidFrom: f.ValidFrom, SupersededBy: f.SupersededBy,
@@ -261,7 +266,7 @@ func loadScreen(dir, agent, slug string) (Screen, error) {
 	for _, o := range f.Expect.Options {
 		s.Expect.Options = append(s.Expect.Options, Option(o))
 	}
-	return s, nil
+	return s
 }
 
 var (
