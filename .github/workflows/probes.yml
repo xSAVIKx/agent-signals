@@ -148,6 +148,18 @@ jobs:
           # its five jobs share the files.
           KIT_TEST_JOBS: ${{ matrix.shard && '1' || endsWith(matrix.os, '-intel') && '2' || '3' }}
         run: sh tools/test-agent-kit.sh
+      # The zsh of macOS, with the files of the shells job. It is a step here
+      # and not a job there: GitHub has few macOS arm64 runners, and 8 of 59
+      # such jobs got no runner (2026-12-22).
+      - name: Kit tests with zsh
+        if: ${{ !cancelled() && matrix.os == 'macos-15' }}
+        env:
+          KIT_TEST_JOBS: "2"
+        run: |
+          t=tools/agent-kit-tests
+          sh tools/test-shells.sh zsh -- $t/test-core-*.sh $t/test-session.sh \
+            $t/test-steps.sh $t/test-steps-watch.sh $t/test-steps-kinds.sh \
+            $t/test-doctor.sh $t/test-dispatch.sh $t/test-get-wait.sh
       # A full disk in the run folder. The test needs a small tmpfs, and
       # the mount needs sudo, so it runs on one Linux image only.
       - name: Full disk test
@@ -173,7 +185,7 @@ jobs:
 
   # The kit tests with other POSIX shells as "sh" (tools/test-shells.sh).
   # The unix job runs them with the sh of each image: dash on Ubuntu, bash
-  # 3.2 on macOS.
+  # 3.2 on macOS. Its macos-15 job also runs them with the zsh of macOS.
   shells:
     name: Shell (${{ matrix.os }}, ${{ matrix.shell }})
     strategy:
@@ -186,7 +198,6 @@ jobs:
           - { os: ubuntu-24.04, shell: mksh, apt: mksh }
           - { os: ubuntu-24.04, shell: ksh, apt: ksh }
           - { os: ubuntu-24.04, shell: yash, apt: yash }
-          - { os: macos-15, shell: zsh, apt: "" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -200,11 +211,7 @@ jobs:
         env:
           APT: ${{ matrix.apt }}
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            sh tools/ci-macos-tmux.sh
-          else
-            sh tools/ci-apt-install.sh tmux $APT
-          fi
+          sh tools/ci-apt-install.sh tmux $APT
       - name: Kit tests with the shell
         env:
           SHELL_NAME: ${{ matrix.shell }}
