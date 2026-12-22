@@ -51,7 +51,9 @@ Each job has a task file. Follow the task file step by step.
    example `sh tools/check.sh go-tools validate`. A line with `skip` names
    a tool that this machine does not have. CI runs that check.
 2. `sh tools/test-agent-kit.sh FILE ...` for a change in `probes/agent/`,
-   with the files of `tools/agent-kit-tests/` for that part.
+   with the files of `tools/agent-kit-tests/` for that part. With no FILE,
+   it runs all of them. `KIT_TEST_JOBS=6 sh tools/test-agent-kit.sh` runs
+   six files at the same time and took 8 min on a machine with 12 CPUs.
 3. `sh tools/kit-repeat.sh -n 3` when a change can make a kit step flaky.
    It runs the fixture steps 3 times and names each step whose result
    changes.
