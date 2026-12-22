@@ -104,6 +104,14 @@ rule() {
   count "$1"
 }
 
+word_rule() {
+  # As rule, for one "s" command that also matches the character after the
+  # word. That character can be the one before the next word, as in the
+  # owner and the group of "ls -l" or in a list of addresses. So the command
+  # runs two times: the first run changes each second word of such a row.
+  rule "$1" "$2; $2"
+}
+
 # 0. The extra roots, the longest first. A root in a macOS temp folder
 # (/var/folders/XX/ID) also counts in its scrubbed form
 # (/var/folders/<dir>), because the guided watch scrubs its part of a step
@@ -501,12 +509,16 @@ rule "project key" 's#(^|[/\\ "])-?(srv|Users|home|var-lib|work)-[A-Za-z0-9._-]+
   k=$(printf '%s' "$k" | sed 's/-/-+/g')
   printf 's#(^|[/\\\\ "])%s%s[A-Za-z0-9._-]*#\\1-work-example#g\n' "$d" "$k"
 done >"$tmp/keys"
-printf '%s\n' 's#([/\\]projects[/\\])[A-Za-z0-9._]*-[A-Za-z0-9._-]*([/\\"]|$)#\1-work-example\2#g' >>"$tmp/keys"
 rule "project key" "$(cat "$tmp/keys")"
+# This rule also runs two times, as word_rule does. Its replacement is the
+# byte 1 until then, because the rule would match -work-example again.
+mark=$(printf '\001')
+pk="s#([/\\\\]projects[/\\\\])[A-Za-z0-9._]*-[A-Za-z0-9._-]*([/\\\\\"]|\$)#\\1$mark\\2#g"
+rule "project key" "$pk; $pk; s#([/\\\\]projects[/\\\\])$mark#\\1-work-example#g"
 
-[ -n "$user" ] && rule "account name" "s#(^|[^A-Za-z0-9_.-])$(q "$user")([^A-Za-z0-9_-]|\$)#\\1dev\\2#g"
-[ -n "${SCRUB_DOMAIN:-}" ] && rule "domain" "s#(^|[^A-Za-z0-9_-])$(q "$SCRUB_DOMAIN")([^A-Za-z0-9_-]|\$)#\\1domain\\2#g"
-[ -n "$host" ] && rule "host name" "s#(^|[^A-Za-z0-9_-])($(q "$host")|$(q "$short"))([^A-Za-z0-9_-]|\$)#\\1host\\3#g"
+[ -n "$user" ] && word_rule "account name" "s#(^|[^A-Za-z0-9_.-])$(q "$user")([^A-Za-z0-9_-]|\$)#\\1dev\\2#g"
+[ -n "${SCRUB_DOMAIN:-}" ] && word_rule "domain" "s#(^|[^A-Za-z0-9_-])$(q "$SCRUB_DOMAIN")([^A-Za-z0-9_-]|\$)#\\1domain\\2#g"
+[ -n "$host" ] && word_rule "host name" "s#(^|[^A-Za-z0-9_-])($(q "$host")|$(q "$short"))([^A-Za-z0-9_-]|\$)#\\1host\\3#g"
 # 7. API keys and tokens. awk finds each word that can be a key, and
 # secret() checks its length and its form, because the ERE of some awks
 # has no {n,} and no look-ahead.
@@ -544,16 +556,20 @@ at=$(printf '\001')
 keep="s#(^|[^A-Za-z0-9._%+-])([0-9]+-[a-z0-9-]+)@($kb)\\.txt(\\.?([^A-Za-z0-9.-]|\$))#\\1\\2$at\\3.txt\\4#g"
 rule "email" "$keep; $keep; s#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}#<email>#g; s#$at#@#g"
 # The plan of the login: "Claude Max" in the Claude Code welcome box, and
-# "(Google AI Pro)" after the account of agy. The Claude rule runs twice,
-# because a match takes the character after it.
+# "(Google AI Pro)" after the account of agy. The Claude rule runs two times,
+# as word_rule does.
 pl='(^|[^A-Za-z0-9_])Claude (Max|Pro|Plus|Team|Ultra|Enterprise)([^A-Za-z0-9_]|$)'
-rule "plan name" "s#$pl#\\1Claude <plan>\\3#g; s#$pl#\\1Claude <plan>\\3#g; s#\\(Google AI (Pro|Plus|Ultra)\\)#(<plan>)#g"
+pl="s#$pl#\\1Claude <plan>\\3#g"
+rule "plan name" "$pl; $pl; s#\\(Google AI (Pro|Plus|Ultra)\\)#(<plan>)#g"
 # A dotted quad after "v" or "version", or before a letter, "-" or "+", is a
-# version number. Its dots become @D@ until the IP rule is done.
+# version number. Its dots become @D@ until the IP rule is done. Each other
+# rule here runs two times, for the reason that word_rule gives.
+lo='s#(^|[^0-9.])127\.0\.0\.1([^0-9.]|$)#\1@LOOPBACK@\2#g'
+any='s#(^|[^0-9.])0\.0\.0\.0([^0-9.]|$)#\1@ANY@\2#g'
+ip='s#(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)#\1<ip>\3#g'
 q4='([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})'
 sed -E "s#([vV]|[Vv]ersion[^0-9]{0,4})$q4#\1\2@D@\3@D@\4@D@\5#g; s#$q4([-+A-Za-z])#\1@D@\2@D@\3@D@\4\5#g" "$tmp/a" |
-  sed -E 's#(^|[^0-9.])127\.0\.0\.1([^0-9.]|$)#\1@LOOPBACK@\2#g; s#(^|[^0-9.])0\.0\.0\.0([^0-9.]|$)#\1@ANY@\2#g' |
-  sed -E 's#(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)#\1<ip>\3#g' |
+  sed -E "$lo; $lo; $any; $any; $ip; $ip" |
   sed 's#@LOOPBACK@#127.0.0.1#g; s#@ANY@#0.0.0.0#g; s#@D@#.#g' >"$tmp/b"
 count "ip"
 
