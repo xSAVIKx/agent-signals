@@ -684,7 +684,7 @@ func snippet(s string) string {
 		if i < snippetLen {
 			word = i
 		}
-		if r[i-1] == '.' && unicode.IsUpper(r[i+1]) {
+		if sentenceEnd(string(r[:i])) && unicode.IsUpper(r[i+1]) {
 			sentence = i
 		}
 	}
@@ -695,6 +695,16 @@ func snippet(s string) string {
 		word = snippetLen - 1
 	}
 	return strings.TrimRight(string(r[:word]), ",;:(") + "\u2026"
+}
+
+// sentenceEnd tells if s ends with a full sentence. Quotes and brackets can
+// follow the mark. The abbreviations "e.g." and "i.e." are not an end.
+func sentenceEnd(s string) bool {
+	s = strings.TrimRight(s, "\"')]\u201d\u2019")
+	if strings.HasSuffix(s, "e.g.") || strings.HasSuffix(s, "i.e.") {
+		return false
+	}
+	return strings.HasSuffix(s, ".") || strings.HasSuffix(s, "?") || strings.HasSuffix(s, "!")
 }
 
 // releases lists the packages of release-please-config.json, with the
