@@ -29,10 +29,49 @@ detached() {
   (HOME=$H "$@" </dev/null >/dev/null 2>&1 & echo $!)
 }
 
-# An agy that started before the ask does not count.
+# is_agy PID: true when PID runs the fake agy. Before its exec, a new
+# process has the command line of the test shell, and the step does not
+# count it.
+is_agy() {
+  case $(ps -o args= -p "$1" 2>/dev/null) in *other/agy*) return 0 ;; esac
+  return 1
+}
+# wait_agy PID...: wait 10 s at most until each PID runs the fake agy. On
+# a runner with one CPU, the step could look for the process before its
+# exec. A PID that does not run the fake agy after 10 s fails the test.
+wait_agy() {
+  for _p in "$@"; do
+    _n=0
+    while ! is_agy "$_p" && [ "$_n" -lt 100 ]; do
+      sleep 0.1
+      _n=$((_n + 1))
+    done
+    is_agy "$_p" || fail "wait_agy: pid $_p runs the fake agy" "no exec in 10 s"
+  done
+}
+# wait_gone PID...: wait 10 s at most until each PID has ended. A detached
+# process is not a child of the test, so "wait" cannot wait for it.
+# A PID that still runs the fake agy after 10 s fails the test.
+wait_gone() {
+  for _p in "$@"; do
+    _n=0
+    while is_agy "$_p" && [ "$_n" -lt 100 ]; do
+      sleep 0.1
+      _n=$((_n + 1))
+    done
+    is_agy "$_p" && fail "wait_gone: pid $_p ends" "it runs 10 s after the kill"
+  done
+  return 0
+}
+
+# An agy that started before the ask does not count. The step compares
+# whole seconds: "date +%s" for the ask, and "ps -o etime=" for the age,
+# which procps can round up. Together they can move the start of a
+# process 2 s later. So this agy starts 4 s before the ask.
 old=$(detached "$T/other/agy")
 bg_pid "$old"
-sleep 2
+wait_agy "$old"
+sleep 4
 kitx step real-session-agy@operator >"$T/step" 2>&1
 kitx step real-session-agy@operator --ready >"$T/step" 2>&1
 expect_code "real-session: an old session does not count: exit 4" 4 $?
@@ -46,12 +85,14 @@ two1=$(detached "$T/other/agy")
 bg_pid "$two1"
 two2=$(detached "$T/other/agy")
 bg_pid "$two2"
+wait_agy "$two1" "$two2"
 sleep 1
 kitx step real-session-agy@operator --ready >"$T/step" 2>&1
 expect_code "real-session with two sessions: exit 4" 4 $?
 expect_line "real-session with two sessions: an operator line" '^operator: 2 sessions of agy started after the kit asked' "$T/step"
 expect_line "real-session with two sessions: the reason" '^step: real-session-agy@operator operator many-sessions$' "$T/step"
 kill "$two1" "$two2" 2>/dev/null
+wait_gone "$two1" "$two2"
 
 # A shell that runs command text with the agent name does not count.
 st=$(detached sh -c 'sleep 3600; : agy')
@@ -64,6 +105,7 @@ bg_pid "$op"
 kp=$(detached "$T/other/agy")
 bg_pid "$kp"
 (. "$ROOT/probes/agent/lib.sh" && kit_add_pid "$run" "$kp" "session test agent")
+wait_agy "$op" "$kp"
 (export ORCH_CHILD="$T/other/agy" ORCH_CHILD_PID="$T/orch-child" && WATCH=3 kitx step real-session-agy@operator --ready) >"$T/step" 2>&1
 rc=$?
 expect_code "real-session ready: exit 0" 0 "$rc"
@@ -81,7 +123,7 @@ if [ -n "$oc" ]; then
 else
   fail "real-session ready: the agy below the orchestrator does not count" "the orchestrator started no child"
 fi
-[ "$rc" = 0 ] || show "$T/step"
+[ "$rc" = 0 ] || { show "$T/step"; echo "  | the test pids: old=$old op=$op kp=$kp st=$st orchestrator child=$oc"; }
 kill "$kp" "$op" "$st" "$old" 2>/dev/null
 rm -f "$run/pids/$kp"
 

@@ -152,6 +152,33 @@ def read_manifest(run):
     return meta
 
 
+# The home of a run ("meta home" of the manifest), in words.
+HOME_TEXT = {
+    "real": "the home of the operator (home real, a real login and model)",
+    "fixture": "a fixture home (home fixture, the fake model of the kit)",
+    "throwaway": "a throwaway home (home throwaway, no login)",
+}
+# The machine of a run ("meta machine" of the manifest). A run of an
+# older kit does not name its machine.
+MACHINE_TEXT = {"real": "real machines", "ci": "CI runners"}
+MACHINE_ONE = {"real": "a real machine", "ci": "a CI runner"}
+
+
+def home_words(homes):
+    """HOMES: the home kinds of some runs. The words for them."""
+    return " and ".join(
+        HOME_TEXT.get(h, f"the home {h}") if h else "a home that the run does not name" for h in sorted(homes)
+    )
+
+
+def machine_words(machines):
+    """MACHINES: the machine kinds of some runs ("" for not named)."""
+    w = [MACHINE_TEXT[m] for m in sorted(machines) if m in MACHINE_TEXT]
+    if any(m not in MACHINE_TEXT for m in machines):
+        w.append("machines that the run does not name")
+    return " and ".join(w)
+
+
 def versions(run):
     """The version of each agent, from the probe file of the run."""
     out = {}
@@ -314,6 +341,8 @@ def main(argv):
                     "os_version": meta.get("os_version", ""),
                     "cpu": meta.get("cpu", ""),
                     "kit": meta.get("kit", ""),
+                    "home": meta.get("home", ""),
+                    "machine": meta.get("machine", ""),
                     "step": f"{step}@{backend}",
                     "screen": sname,
                     "version": ver,
@@ -369,6 +398,7 @@ def main(argv):
         best["group_texts"] = len(g)
         best["group_screens"] = sum(len(c["seen"]) for c in g)
         best["family"] = k[4]
+        best["all_seen"] = [x for c in g for x in c["seen"]]
         items.append(best)
     for c in items:
         c["edits"] = []
@@ -413,9 +443,11 @@ def main(argv):
             "edits:",
         ] + [f"  - {e}" for e in edits] + [
             "description: >-",
-            f"  The screen \"{c['screen']}\" of the kit step {first['step']} (kit {first['kit']}, home real, {first['os']} {first['os_version']}).",
+            f"  The screen \"{c['screen']}\" of the kit step {first['step']} (kit {first['kit']}, {'home ' + first['home'] if first['home'] else 'home not named'},"
+            f" {MACHINE_ONE.get(first['machine'], 'a machine that the run does not name')}, {first['os']} {first['os_version']}).",
             f"  The screen was saved by the kit after its own check of the state. It stands for {c['group_screens']} screens",
-            f"  ({c['group_texts']} different texts) of the same agent version, OS, state and step kind in the laptop runs.",
+            f"  ({c['group_texts']} different texts) of the same agent version, OS, state and step kind in the runs",
+            f"  with {home_words({x['home'] for x in c['all_seen']})} on {machine_words({x['machine'] for x in c['all_seen']})}.",
             "expect:",
             f"  state: {c['state']}",
         ]
@@ -425,10 +457,13 @@ def main(argv):
     # "verified" list of corpus/<agent>/coverage.yaml.
     cov = {}
     for c in items:
-        e = cov.setdefault((c["agent"], c["version"]), {"os": set(), "states": set(), "n": 0, "date": ""})
+        e = cov.setdefault((c["agent"], c["version"]), {"os": set(), "states": set(), "n": 0, "date": "", "homes": set(), "machines": set()})
         e["os"].add(c["os"])
         e["states"].add(c["state"].lower())
         e["n"] += 1
+        for x in c["all_seen"]:
+            e["homes"].add(x["home"])
+            e["machines"].add(x["machine"])
         for x in c["seen"]:
             d = x["run"].rsplit("-", 1)[-1]
             e["date"] = max(e["date"], f"{d[:4]}-{d[4:6]}-{d[6:8]}")
@@ -441,8 +476,8 @@ def main(argv):
                 f"  - version: {v}",
                 f"    date: {e['date']}",
                 "    method: >-",
-                "      screens of kit runs with the home of the operator (home real, a real",
-                f"      login and model) on laptops: {', '.join(sorted(e['os']))}, 120x40, imported",
+                f"      screens of kit runs with {home_words(e['homes'])} on",
+                f"      {machine_words(e['machines'])}: {', '.join(sorted(e['os']))}, 120x40, imported",
                 "      by tools/import-run-screens.py",
                 "    notes: >-",
                 f"      Covers {e['n']} screens ({', '.join(sorted(e['states']))}), with the OS in the",
@@ -452,6 +487,8 @@ def main(argv):
             ]
         with open(os.path.join(out, f"coverage-{agent}.yaml"), "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
+    for c in items:
+        c.pop("all_seen", None)
     with open(os.path.join(out, "candidates.json"), "w", encoding="utf-8") as f:
         json.dump({"skipped": skipped, "dropped": dropped, "candidates": items}, f, ensure_ascii=False, indent=1)
     print(f"candidates: {len(items)}; skipped: {skipped}")

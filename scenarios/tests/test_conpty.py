@@ -10,6 +10,7 @@ when tmux is installed.
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -238,6 +239,24 @@ class ServeArguments(unittest.TestCase):
         self.assertEqual(conpty.main(["p", "jump"]), 2)
 
 
+def pid_runs(pid):
+    """True when pid runs. On Linux, a zombie does not run."""
+    if os.path.isdir("/proc/self"):
+        try:
+            with open("/proc/%d/stat" % pid, encoding="utf-8", errors="replace") as f:
+                stat = f.read()
+        except OSError:
+            return False
+        return stat[stat.rfind(")") + 2:][:1] not in ("Z", "X", "")
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 # On Windows, "tmux" is the shim of psmux (the Chocolatey package installs
 # it), not tmux.
 @unittest.skipUnless(shutil.which("tmux") and os.name != "nt", "tmux is not installed")
@@ -246,24 +265,63 @@ class SameAsTmux(unittest.TestCase):
     output."""
 
     def tmux_screen(self, data):
+        # Each sample has its own server, on a socket in its own temp
+        # folder. With one socket name for all samples, "new-session" of
+        # the next sample could reach the server that "kill-server" of the
+        # last sample was stopping, and exit 1.
         d = tempfile.mkdtemp()
-        sock = "conpty-test-%d" % os.getpid()
+        sock = os.path.join(d, "sock")
+        env = {"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8", "TERM": "xterm-256color"}
+
+        def tmux(*args, **kw):
+            return subprocess.run(["tmux", "-S", sock] + list(args), env=env, **kw)
+
+        pid = None
         try:
             f = os.path.join(d, "in")
             with open(f, "w", encoding="utf-8", newline="") as fh:
                 fh.write(data)
-            env = {"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8", "TERM": "xterm-256color"}
-            subprocess.run(["tmux", "-L", sock, "-f", "/dev/null", "new-session", "-d", "-s", "t",
-                            "-x", str(conpty.COLS), "-y", str(conpty.ROWS),
-                            "stty raw -echo; cat %s; sleep 30" % shlex.quote(f)],
-                           check=True, env=env)
-            time.sleep(1.0)
-            out = subprocess.run(["tmux", "-L", sock, "capture-pane", "-p", "-t", "t"],
-                                 check=True, capture_output=True, env=env).stdout
+            # The pane signals the channel "done" when cat has written all
+            # of the sample. A wait-for that comes later returns at once.
+            tmux("-f", "/dev/null", "new-session", "-d", "-s", "t",
+                 "-x", str(conpty.COLS), "-y", str(conpty.ROWS),
+                 "stty raw -echo; cat %s; tmux wait-for -S done; sleep 30" % shlex.quote(f),
+                 check=True)
+            pid = int(tmux("display-message", "-p", "-t", "t", "#{pid}",
+                           check=True, capture_output=True).stdout)
+            tmux("wait-for", "done", check=True, timeout=30)
+            # The server reads the pane output on its own. Capture until
+            # two captures 0.1 s apart are the same.
+            out, last = None, None
+            for _ in range(100):
+                out = tmux("capture-pane", "-p", "-t", "t", check=True, capture_output=True).stdout
+                if out == last:
+                    break
+                last = out
+                time.sleep(0.1)
             return out.decode("utf-8")
         finally:
-            subprocess.run(["tmux", "-L", sock, "kill-server"], capture_output=True)
+            tmux("kill-server", capture_output=True)
+            # Wait 5 s for the server to end, so that no process stays.
+            # A server that still runs gets KILL, and the test fails.
+            hung = False
+            for _ in range(100):
+                if pid is None or not pid_runs(pid):
+                    break
+                time.sleep(0.05)
+            else:
+                hung = True
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                for _ in range(100):
+                    if not pid_runs(pid):
+                        break
+                    time.sleep(0.05)
             shutil.rmtree(d)
+            if hung:
+                self.fail("the tmux server %d did not end in 5 s after kill-server; it got KILL" % pid)
 
     def test_samples(self):
         for name, data in SAMPLES.items():

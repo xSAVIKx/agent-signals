@@ -1,0 +1,40 @@
+  >_ OpenAI Codex (v0.178.0)
+     /work/example/permission-codex-tmux
+
+
+› Create a file named agent-signals-test.txt that holds the word hello.
+
+
+    ▸ Running touch agent-signals-test.txt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: The kit fixture asks for this write.
+
+  $ touch agent-signals-test.txt
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `touch agent-signals-test.txt` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+

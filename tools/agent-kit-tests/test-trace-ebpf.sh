@@ -327,7 +327,9 @@ fi
 # files. trace-build.py can build a trace again from that copy.
 (KIT_TRACE_KEEP_RAW=1 && export KIT_TRACE_KEEP_RAW &&
   kitx trace permission-claude@tmux --checks terminal,network,files,ebpf) >"$T/t6" 2>"$T/t6.err"
-expect_code "keep raw: exit 0" 0 $?
+rc=$?
+expect_code "keep raw: exit 0" 0 "$rc"
+[ "$rc" = 0 ] || { sed "s/^/  out| /" "$T/t6"; sh "$ROOT/tools/scrub.sh" "$T/t6.err" 2>/dev/null | tail -n 20 | sed "s/^/  err| /"; }
 tr6=$(folder_of "$T/t6")
 expect_file "keep raw: raw/ebpf.txt exists" "$tr6/raw/ebpf.txt"
 expect_file "keep raw: raw/sessions.tsv exists" "$tr6/raw/sessions.tsv"
