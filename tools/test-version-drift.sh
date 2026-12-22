@@ -49,6 +49,43 @@ want "an agent with no release list" '| kiro | 2.37.0 | no source | | |'
 run claude
 if grep -q aider "$tmp/out"; then bad "an agent name selects its row"; else ok "an agent name selects its row"; fi
 
+# claude_row NAME HAVE NEWEST COUNT VERSIONS: the row for these versions.
+claude_row() {
+  printf 'agent: claude\nverified:\n  - {date: 2026-12-17, version: %s, method: manual capture}\n' "$2" >"$tmp/corpus/claude/coverage.yaml"
+  printf '{"dist-tags":{"latest":"%s"},"versions":%s}\n' "$3" "$5" >"$tmp/answers/claude.json"
+  run claude || true
+  # shellcheck disable=SC2016
+  want "$1" "| claude | $2 | $3 | $4 | npm \`@anthropic-ai/claude-code\` |"
+}
+claude_row "a coverage entry on one line" 2.1.11 2.1.13 1 '{"2.1.11":{},"2.1.13":{}}'
+claude_row "beta.9 is before beta.10" 2.1.13-beta.9 2.1.13-beta.10 1 '{"2.1.13-beta.9":{},"2.1.13-beta.10":{}}'
+claude_row "a pre-release with no dash is before its release" 3.0.0rc1 3.0.0 1 '{"3.0.0rc1":{},"3.0.0":{}}'
+claude_row "a post-release is after its release" 3.0.0 3.0.0.post1 1 '{"3.0.0":{},"3.0.0.post1":{}}'
+claude_row "a post-release is newer than the release" 3.0.0.post1 3.0.0 0 '{"3.0.0":{},"3.0.0.post1":{}}'
+printf 'agent: claude\n' >"$tmp/corpus/claude/coverage.yaml"
+
+# 100 releases, and all of them are newer than the corpus: there can be more.
+python3 -I -c 'import json
+print(json.dumps([{"tag_name": "v1.6.%d" % n, "prerelease": False, "draft": False} for n in range(100)]))' >"$tmp/answers/agy.json"
+run agy
+# shellcheck disable=SC2016
+want "github: a full page that does not reach the corpus version" '| agy | 1.5.30 | 1.6.99 | 100 or more | github `google-antigravity/antigravity-cli` |'
+screen agy a 1.6.90
+run agy
+# shellcheck disable=SC2016
+want "github: a full page that reaches the corpus version" '| agy | 1.6.90 | 1.6.99 | 9 | github `google-antigravity/antigravity-cli` |'
+
+for answer in '[]' 'null' '{"dist-tags":null,"versions":{}}' '{"dist-tags":{"latest":null},"versions":{}}' '{"dist-tags":{"latest":"next"},"versions":{}}'; do
+  echo "$answer" >"$tmp/answers/claude.json"
+  rc=0
+  run || rc=$?
+  if [ "$rc" = 1 ] && grep -q '^| claude | 2.1.10 | failed |' "$tmp/out" && grep -q '^| kiro |' "$tmp/out"; then
+    ok "an answer with another form fails only its row: $answer"
+  else
+    bad "an answer with another form fails only its row: $answer: exit $rc"
+  fi
+done
+
 echo 'not json' >"$tmp/answers/claude.json"
 rc=0
 run || rc=$?

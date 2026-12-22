@@ -68,19 +68,25 @@ URLS = {
     "github": "https://api.github.com/repos/{}/releases?per_page=100",
     "script": "{}",
 }
-IN_CORPUS = re.compile(r"""^(?:agent_version|\s*-?\s*version):\s*["']?([0-9][^"'\s#]*)""", re.M)
+# "agent_version: V", "- version: V" and "- {version: V, date: D}".
+IN_CORPUS = re.compile(
+    r"""^(?:agent_version|\s*(?:-\s*)?(?:\{(?:[^}\n]*,)?\s*)?version):\s*["']?([0-9][^"'\s#,}]*)""", re.M
+)
 CURSOR_BUILD = re.compile(r"\b(20[0-9]{2}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7,})\b")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.+-]+)?$")
 
 
 def key(version: str) -> tuple:
-    """Sort key: the numbers, then a pre-release before its release."""
-    core, _, pre = version.partition("-")
-    return tuple(int(n) for n in re.findall(r"[0-9]+", core)), pre == "", pre
+    """Sort key: the numbers, then pre-release, release, post-release. The
+    numbers in a suffix compare as numbers, so beta.9 is before beta.10."""
+    core, suffix = re.match(r"([0-9]+(?:\.[0-9]+)*)([^+]*)", version).groups()
+    rank = 1 if not suffix else 2 if re.match(r"[-.]?post", suffix) else 0
+    parts = [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.findall(r"[0-9]+|[A-Za-z]+", suffix)]
+    return tuple(int(n) for n in core.split(".")), rank, parts
 
 
 def is_pre(version: str) -> bool:
-    return bool(re.search(r"-|[0-9](?:a|b|rc|\.dev)[0-9]", version))
+    return key(version)[1] == 0
 
 
 def newest_in_corpus(folder: Path) -> str:
@@ -102,26 +108,27 @@ def read(agent: str, kind: str, name: str, folder: Path | None) -> str:
         return res.read().decode("utf-8")
 
 
-def releases(kind: str, text: str) -> tuple[str, list[str]]:
-    """The newest release and all versions that the source lists."""
+def releases(kind: str, text: str) -> tuple[str, list[str], bool]:
+    """The newest release, the versions that the source lists, and True when
+    this is the full list. One GitHub answer has 100 releases at most."""
     if kind == "script":
         newest = CURSOR_BUILD.search(text)
         if not newest:
             raise ValueError("no build in the install script")
-        return newest.group(1), []
+        return newest.group(1), [], False
     doc = json.loads(text)
     if kind == "npm":
-        return doc["dist-tags"]["latest"], list(doc["versions"])
+        return doc["dist-tags"]["latest"], list(doc["versions"]), True
     if kind == "pypi":
-        return doc["info"]["version"], [v for v, files in doc["releases"].items() if files]
+        return doc["info"]["version"], [v for v, files in doc["releases"].items() if files], True
     tags = [r["tag_name"].lstrip("v") for r in doc if not r["prerelease"] and not r["draft"]]
     tags = [t for t in tags if VERSION.fullmatch(t)]
     if not tags:
         raise ValueError("no release with a version")
-    return max(tags, key=key), tags
+    return max(tags, key=key), tags, len(doc) < 100
 
 
-def behind(have: str, newest: str, versions: list[str]) -> str:
+def behind(have: str, newest: str, versions: list[str], full: bool) -> str:
     if not have:
         return ""
     if key(have) >= key(newest):
@@ -131,9 +138,11 @@ def behind(have: str, newest: str, versions: list[str]) -> str:
     between = [
         v
         for v in versions
-        if key(have) < key(v) <= key(newest) and (is_pre(newest) or not is_pre(v))
+        if v[:1].isdigit() and key(have) < key(v) <= key(newest) and (is_pre(newest) or not is_pre(v))
     ]
-    return str(len(between))
+    # A part of the list is sufficient when it goes back to the corpus version.
+    short = not full and all(key(v) > key(have) for v in versions)
+    return f"{len(between)}{' or more' if short else ''}"
 
 
 def row(agent: str, root: Path, folder: Path | None) -> tuple[str, bool]:
@@ -143,9 +152,10 @@ def row(agent: str, root: Path, folder: Path | None) -> tuple[str, bool]:
     kind, name = SOURCES[agent]
     where = name if kind == "script" else f"{kind} `{name}`"
     try:
-        newest, versions = releases(kind, read(agent, kind, name, folder))
-        return f"| {agent} | {have} | {newest} | {behind(have, newest, versions)} | {where} |", True
-    except (OSError, ValueError, KeyError) as err:
+        newest, versions, full = releases(kind, read(agent, kind, name, folder))
+        return f"| {agent} | {have} | {newest} | {behind(have, newest, versions, full)} | {where} |", True
+    # The last three: a document with another form, for example a list or null.
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as err:
         print(f"version-drift: {agent}: {type(err).__name__}: {err}", file=sys.stderr)
         return f"| {agent} | {have} | failed | | {where} |", False
 
