@@ -144,3 +144,11 @@ temp extra root, scrubbed before: /work/example/work/st-1/a.txt
   id wrap twice: /var/folders/<dir>
 
    end
+-rw-r--r-- 1 dev dev 220 notes.txt
+owner: dev:dev dev
+hosts: host host host
+domains: domain domain\domain
+peers: <ip> <ip>,<ip> <ip>
+local: 127.0.0.1 127.0.0.1 0.0.0.0 0.0.0.0 <ip>
+keys: x/projects/-work-example/projects/-work-example/end
+plans: Claude <plan> Claude <plan> Claude <plan>

@@ -373,8 +373,8 @@ function Invoke-Scrub([string]$Text, [string]$HomeDir, [string]$User, [string]$H
       param($m) $m.Groups[1].Value + '-work-example'
     } $counts 'key'
   }
-  $s = Invoke-ScrubReplace $s '(?m)([/\\]projects[/\\])[A-Za-z0-9._]*-[A-Za-z0-9._-]*([/\\"]|$)' {
-    param($m) $m.Groups[1].Value + '-work-example' + $m.Groups[2].Value
+  $s = Invoke-ScrubReplace $s '(?m)([/\\]projects[/\\])[A-Za-z0-9._]*-[A-Za-z0-9._-]*(?=[/\\"]|$)' {
+    param($m) $m.Groups[1].Value + '-work-example'
   } $counts 'key'
 
   # 5. The account name.
