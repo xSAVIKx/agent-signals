@@ -100,8 +100,9 @@ while ((Get-Date) -lt $end -and -not $p.HasExited) {
     if ($m.Success) { [Console]::Out.WriteLine($m.Value.TrimEnd()); [Console]::Out.Flush(); break }
     Start-Sleep -Milliseconds 200
 }
-# The watch makes its last snapshot after its $watchS seconds. This took more
-# than 15 s on a slow windows-2025 runner. The limit is only for a watch
+# The watch makes its last snapshot after its $watchS seconds. On a slow
+# windows-2025 runner, a watch did not exit within the old limit of 15 s.
+# The time of its snapshot is not measured. The limit is only for a watch
 # that hangs: a watch that ends returns at once.
 $w = Wait-KitProcess $run $p ($watchS + 60)
 $console = (Read-KitText "$out.watch.console") + (Read-KitText "$out.watch.err")
