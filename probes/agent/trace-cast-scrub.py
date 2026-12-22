@@ -64,8 +64,9 @@ scrub the decoded text of each event, and encodes the result again:
         listed above; the private modes DECCOLM 3 (set or reset),
         DECOM 6, reverse wrap 45 and 1045, and DECLRMM 69 (set);
         XTWINOPS 4 t and 8 t; DECSCA 1 '"q' (protected cells);
-        XTRESTORE ? r; REP b with a count larger than the screen; each
-        other CSI final byte (for example
+        XTRESTORE ? r; REP b with a count larger than the screen or than
+        10000; a cursor restore (and the end of the alternate screen)
+        that brings back a deferred wrap; CAN and SUB; each other CSI final byte (for example
         TBC g, CTC W, SIMD ^); each other CSI with intermediate bytes
         (for example SL " @", SR " A", DECIC "'}", DECDC "'~", DECFRA
         "$x", DECCRA "$v", DECSTR "!p"); a CSI with parameters that the
@@ -369,7 +370,7 @@ class Screen:
         self.cols, self.rows = cols, rows
         self.grid = fit(self.grid)
         if self.main is not None:
-            self.main = (fit(self.main[0]), self.main[1], self.main[2])
+            self.main = (fit(self.main[0]), self.main[1])
         self.top, self.bot = 0, rows - 1
         self.clamp()
         self.dirty = set(range(rows))
@@ -379,7 +380,7 @@ class Screen:
         self.grid = [[" "] * self.cols for _ in range(self.rows)]
         self.x = self.y = 0
         self.top, self.bot = 0, self.rows - 1
-        self.saved = (0, 0)
+        self.saved = (0, 0, False)
         self.main = None
         # The modes that the model knows: auto wrap (?7), the new line
         # mode (20), and the last printed character for REP.
@@ -392,14 +393,19 @@ class Screen:
         self.x = min(max(self.x, 0), self.cols - 1)
         self.y = min(max(self.y, 0), self.rows - 1)
 
+    def cursor(self):
+        """The cursor for a later restore: (x, y, WRAP). WRAP: the next
+        character goes to the next line (the deferred wrap)."""
+        return self.x, self.y, self.x >= self.cols
+
     def restore(self, pos):
-        """Put the cursor on POS, a saved (x, y). A column one past the
-        last column stays: xterm restores the deferred wrap too."""
-        self.x, self.y = pos
-        wrap = self.x >= self.cols
-        self.clamp()
+        """Put the cursor on POS, a result of cursor(). xterm restores a
+        deferred wrap, and tmux puts the cursor on the last column. The
+        model cannot know the terminal, so it refuses that case."""
+        self.x, self.y, wrap = pos
         if wrap:
-            self.x = self.cols
+            self.refuse("a restored cursor after the last column")
+        self.clamp()
 
     def scroll(self, n, up):
         for _ in range(min(n, self.rows)):
@@ -514,9 +520,9 @@ class Screen:
             # Mouse highlight tracking, not SD.
             return
         if final == "b":
-            if mode > self.cols * self.rows:
+            if mode > min(self.cols * self.rows, 10000):
                 # A longer run scrolls and moves the cursor more than the
-                # model writes.
+                # model writes (arg gives 10000 at most).
                 self.refuse(what)
             elif self.last:
                 self.write(self.last * arg(0))
@@ -601,7 +607,7 @@ class Screen:
                 self.top, self.bot = 0, self.rows - 1
             self.x = self.y = 0
         elif final == "s":
-            self.saved = (self.x, self.y)
+            self.saved = self.cursor()
             return
         elif final == "u":
             self.restore(self.saved)
@@ -622,7 +628,7 @@ class Screen:
                 self.autowrap = on
             elif md == 1048:
                 if on:
-                    self.saved = (self.x, self.y)
+                    self.saved = self.cursor()
                 else:
                     self.restore(self.saved)
             elif md == 3 or (on and md in PRIVATE_REFUSE):
@@ -632,14 +638,14 @@ class Screen:
         """The alternate screen. The model keeps the main screen and gives
         it back at the end of the alternate screen."""
         if on and self.main is None:
-            self.main = ([r[:] for r in self.grid], self.x, self.y)
+            self.main = ([r[:] for r in self.grid], self.cursor())
             for y in range(self.rows):
                 self.erase(y, 0, self.cols)
         elif not on and self.main is not None:
-            grid, x, y = self.main
+            grid, pos = self.main
             self.main = None
             self.grid = grid
-            self.restore((x, y) if cursor else (self.x, self.y))
+            self.restore(pos if cursor else self.cursor())
             self.dirty.update(range(self.rows))
 
     def control(self, seq):
@@ -658,7 +664,7 @@ class Screen:
         elif seq.startswith("\x1b["):
             self.csi(seq[2:-1], seq[-1])
         elif seq == "\x1b7":
-            self.saved = (self.x, self.y)
+            self.saved = self.cursor()
         elif seq == "\x1b8":
             self.restore(self.saved)
         elif seq == "\x1bD":
@@ -702,16 +708,26 @@ class Screen:
             i += n
 
     def feed(self, text):
+        if "\x18" in text or "\x1a" in text:
+            # CAN and SUB end an open sequence. The model does not.
+            self.refuse("CAN or SUB")
         if self.in_string:
+            # An OSC ends at BEL, and each string ends at the first ESC, as
+            # a short one does (SEQ_RE). An ESC that starts no ST starts
+            # the next sequence.
             if self.str_esc:
                 text = "\x1b" + text
-            m = re.search("\x1b\\\\" + ("|\x07" if self.in_string == "]" else ""), text)
-            if not m:
-                self.str_esc = text.endswith("\x1b")
+            m = re.search("\x1b" + ("|\x07" if self.in_string == "]" else ""), text)
+            self.str_esc = m is not None and m.group(0) == "\x1b" and m.end() == len(text)
+            if not m or self.str_esc:
                 return
-            text = text[m.end():]
+            if m.group(0) == "\x07":
+                text = text[m.end():]
+            elif text[m.end()] == "\\":
+                text = text[m.end() + 1:]
+            else:
+                text = text[m.start():]
             self.in_string = ""
-            self.str_esc = False
         text, self.pending = split_pending(self.pending + text)
         if C1_RE.search(text):
             # A terminal can read U+0080..U+009F as C1 controls (U+009B

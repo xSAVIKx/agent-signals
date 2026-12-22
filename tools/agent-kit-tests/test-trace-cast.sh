@@ -799,11 +799,24 @@ cases = {
     "refuse-decsca": [C + "1\"q/var/lib/" + C + "0\"q" + C + "?2JX" + C + "1;10Hprivate"],
     "refuse-xtrestore": [C + "2;10Hprivate", C + "?7s" + C + "?7l" + C + "?7r" + C + "1;40HX/var/lib/"],
     "refuse-rep-long": ["e" + C + "242b" + C + "s" + C + "6;14Hprivate" + C + "u /var/lib/"],
-    # A restored cursor keeps the deferred wrap: "/" goes on the next line.
-    "model-wrap-esc8": ["x" * 40 + E + "7" + C + "6;1H" + E + "8/var/lib/Z" + C + "Dprivate"],
-    "model-wrap-scorc": ["x" * 40 + C + "s" + C + "6;1H" + C + "u/var/lib/Z" + C + "Dprivate"],
-    "model-wrap-1048": ["x" * 40 + C + "?1048h" + C + "6;1H" + C + "?1048l/var/lib/Z" + C + "Dprivate"],
-    "model-wrap-1049": ["x" * 40 + C + "?1049h" + C + "6;1H" + C + "?1049l/var/lib/Z" + C + "Dprivate"],
+    # A restored cursor with a deferred wrap: xterm and tmux differ.
+    "refuse-wrap-esc8": ["x" * 40 + E + "7" + C + "6;1H" + E + "8/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-scorc": ["x" * 40 + C + "s" + C + "6;1H" + C + "u/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-1048": ["x" * 40 + C + "?1048h" + C + "6;1H" + C + "?1048l/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-1049": ["x" * 40 + C + "?1049h" + C + "6;1H" + C + "?1049l/var/lib/Z" + C + "Dprivate"],
+    "refuse-wrap-47": [C + "1;25H/var/lib/privatX" + C + "?47h" + C + "1;40HZ" + C + "?47le"],
+    "refuse-wrap-1047": [C + "1;25H/var/lib/privatX" + C + "?1047h" + C + "1;40HZ" + C + "?1047le"],
+    "refuse-can": ["a" + E + "]0;b\u0018c"],
+    "refuse-sub": ["a" + E + "]0;b\u001ac"],
+    # More cells than the limit of 10000 for one count.
+    "refuse-rep-limit": [["r", "200x60"], "e" + C + "11000b"],
+    # A saved column after the last column of a smaller screen is not a
+    # deferred wrap: "e" goes on the last column.
+    "model-saved-resize": [C + "1;5H/var/lib/privatX" + C + "1;38H" + E + "7", ["r", "20x6"], E + "8e"],
+    # An ESC ends a long OSC, also when it starts no ST.
+    "model-long-osc-esc": [E + "]" + "q" * 4095, C + "1;1H/var/lib/private" + E + "\\"],
+    "model-long-apc-esc": [E + "_" + "q" * 4095, C + "1;1H/var/lib/private" + E + "\\"],
+    "model-long-osc-split": [E + "]" + "q" * 4095, "q" + E, "[1;1H/var/lib/private" + E + "\\"],
     "model-ich": [C + "1;1H/var/lib/rivate", C + "1;10H" + C + "1@p"],
     "model-dch": [C + "1;1H/var/lib/pXrivate", C + "1;11H" + C + "1P"],
     "model-ech": [C + "1;1H/var/lib/privateX", C + "1;17H" + C + "1X"],
@@ -832,7 +845,8 @@ for name, texts in cases.items():
     with open(sys.argv[1] + "/" + name + ".cast", "w", encoding="utf-8") as f:
         f.write(json.dumps(h) + "\n")
         for i, t in enumerate(texts):
-            f.write(json.dumps([0.1 * (i + 1), "o", t], ensure_ascii=False) + "\n")
+            code, text = t if isinstance(t, list) else ("o", t)
+            f.write(json.dumps([0.1 * (i + 1), code, text], ensure_ascii=False) + "\n")
     print(name)
 ' "$T" >"$T/seq-cases"
 while read -r name; do
