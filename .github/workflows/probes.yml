@@ -129,6 +129,7 @@ jobs:
         with:
           enable-cache: false
       - name: Install tmux
+        timeout-minutes: 15
         env:
           # The 3 tries stay in the 15 min limit of ubuntu-slim.
           CI_APT_LIMIT: 120
