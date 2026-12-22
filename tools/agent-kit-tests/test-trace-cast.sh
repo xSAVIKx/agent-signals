@@ -104,7 +104,7 @@ else
   fail "session: the pid file equals the AGENT_PID of sessions.tsv" "$(cat "$sdir/pid") / $agent_pid"
 fi
 # The pane pid is the agent pid: the gate loop ended with exec.
-if [ -e "$sdir/gate" ]; then pass "session: the gate exists"; else fail "session: the gate exists" "no folder"; fi
+if [ -e "$(dirname "$(cat "$sdir/socket")")/gate" ]; then pass "session: the gate exists"; else fail "session: the gate exists" "no file"; fi
 cp "$sdir/recorder.pid" "$T/s1.rec.pid" 2>/dev/null
 # The recorder is in RUN/pids/, so the checks of the run and "stop --all"
 # see it.
@@ -252,7 +252,7 @@ pane=$(tmux -S "$sock" display -p -t kit '#{pane_start_command}' 2>/dev/null)
 kit session stop s2 >"$T/o" 2>&1
 if [ ! -e "$raw/terminal.cast" ]; then pass "network only: no cast file"; else fail "network only: no cast file" "file exists"; fi
 case $pane in
-  *mkdir*) fail "network only: no gate wait in the pane command" "$pane" ;;
+  *"set -C"*) fail "network only: no gate wait in the pane command" "$pane" ;;
   *) pass "network only: no gate wait in the pane command" ;;
 esac
 
@@ -281,6 +281,8 @@ for a in "\$@"; do
         i=\$((i + 1))
       done
       for cmd in "\$@"; do :; done
+      # The kit doubles each "#" for tmux.
+      cmd=\$(printf '%s' "\$cmd" | sed 's/##/#/g')
       sh -c "\$cmd" </dev/null >/dev/null 2>&1 &
       exit 0
     fi
@@ -336,7 +338,7 @@ sock_gone s5 "gate timeout: no socket folder stays"
 
 # The same, but tmux says nothing about the dead pane. The start exits 1,
 # because the pane took the gate.
-(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=blind; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
+(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=blind; KIT_TRACE_GATE_TURNS=40; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
  kit session start s12 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout, no pane status: start exits 1" 1 $?
 expect_line "gate timeout, no pane status: the reason" 'gate wait ended before the recorder started' "$T/o"
