@@ -318,20 +318,31 @@ BEGIN {
   n = 0
   while ((getline v < afile) > 0) {
     n++
+    chars = chars v
     win[n] = (v ~ /^[A-Za-z]:/)
     re[n] = pattern(win[n] ? tolower(v) : v, win[n])
   }
 }
+# joins(t): 1 when the line t can continue a path or an anchor of the line
+# before it: its first character that is not white space or a left box line
+# is a character of a path word (see more) or of an anchor. Without this
+# test, formatted JSON is one block, and the time of the pass grows with the
+# square of the length of a block.
+function joins(t,    c) {
+  if (!match("\n" t, "^" nl)) return 0
+  c = substr(t, RLENGTH, 1)
+  return c ~ /[A-Za-z0-9._~\/\\-]/ || index(chars, c) > 0
+}
 { line[NR] = $0 }
 # A block is a line and the next lines that can continue a path on it:
-# the line before ends with a character that is not white space, and the
-# line starts with white space. The pass looks at one block at a time, so
-# that a long file stays fast.
+# the line before ends with a character that is not white space, the line
+# starts with white space, and joins() is true for it. The pass looks at
+# one block at a time, so that a long file stays fast.
 END {
   i = 1
   while (i <= NR) {
     t = line[i]
-    while (i < NR && line[i] ~ /[^ \t]\r?$/ && ("\n" line[i + 1]) ~ ("^" nl "[^ \t]")) {
+    while (i < NR && line[i] ~ /[^ \t]\r?$/ && ("\n" line[i + 1]) ~ ("^" nl "[^ \t]") && joins(line[i + 1])) {
       i++
       t = t "\n" line[i]
     }
