@@ -319,6 +319,10 @@ wait_re() {
 # drew no busy line while the answer text of a real model came (laptop runs
 # of kit 0.21.0 and 0.22.0). busy_by gets "the busy regex" or "screen
 # changes". "$tmp/early" gets the screen of about 2 s after the start.
+# The time limit does not end a count of changes that has begun, and the
+# first 2 reads always count: 4 slow reads can take longer than a short
+# limit. At most 3 more reads come after the limit.
+# For the tests, AGENT_SIGNALS_SLOW_READ=MS makes each read start later.
 busy_by=
 wait_busy() {
   _t0=$(date +%s)
@@ -328,6 +332,10 @@ wait_busy() {
   rm -f "$tmp/early"
   while :; do
     alive || { screen "$2"; return 2; }
+    case ${AGENT_SIGNALS_SLOW_READ:-} in
+      [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9])
+        sleep "$((AGENT_SIGNALS_SLOW_READ / 1000)).$(printf %03d $((AGENT_SIGNALS_SLOW_READ % 1000)))" ;;
+    esac
     screen "$2" || return 3
     [ -f "$tmp/early" ] || [ $(($(date +%s) - _t0)) -lt 2 ] || cp "$2" "$tmp/early"
     if has "$KIT_WAIT_REGEX" "$2"; then
@@ -340,12 +348,13 @@ wait_busy() {
     else
       _moves=0
     fi
+    _first=$_last
     _last=$_sum
     if [ "$_moves" -ge 3 ]; then
       busy_by="screen changes"
       return 0
     fi
-    [ "$(date +%s)" -lt "$_end" ] || return 1
+    [ "$(date +%s)" -lt "$_end" ] || [ -z "$_first" ] || [ "$_moves" -gt 0 ] || return 1
     sleep 0.5
   done
 }

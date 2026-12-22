@@ -377,6 +377,8 @@ function Wait-Regex([string]$Re, [int]$Seconds) {
 # busy line while the answer text of a real model came (laptop runs of kit
 # 0.21.0 and 0.22.0). $script:busyBy gets "the busy regex" or "screen
 # changes". $script:early gets the screen of about 2 s after the start.
+# The time limit does not end a count of changes that has begun, and the
+# first 2 reads always count, as in wait_busy of session-step.sh.
 $script:busyBy = ''
 $script:early = $null
 function Wait-Busy([string]$Re, [int]$Seconds) {
@@ -390,9 +392,10 @@ function Wait-Busy([string]$Re, [int]$Seconds) {
         if ($null -eq $script:early -and ((Get-Date) - $start).TotalSeconds -ge 2) { $script:early = $sc }
         if (Test-Line $sc $Re) { $script:busyBy = 'the busy regex'; return $true }
         if ($null -ne $last -and $sc -cne $last -and -not (Test-InBox $prompt)) { $moves++ } else { $moves = 0 }
+        $first = $null -eq $last
         $last = $sc
         if ($moves -ge 3) { $script:busyBy = 'screen changes'; return $true }
-        if ((Get-Date) -ge $end) { return $false }
+        if ((Get-Date) -ge $end -and -not $first -and $moves -eq 0) { return $false }
         Start-Sleep -Milliseconds 500
     }
 }
