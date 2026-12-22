@@ -312,8 +312,10 @@ sock_gone s6 "fixture, pipe-pane fails: no socket folder stays"
 (PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
  kit session start s5 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout: start exits 1" 1 $?
-expect_line "gate timeout: the reason" "gate wait ended" "$T/o"
-grep -q "gate wait ended" "$T/o" || sed 's/^/  /' "$T/o"
+# On a slow machine the pane ends before pipe-pane runs. The reason is then
+# "pipe-pane failed" (Probes run 50969277761, ubuntu-slim).
+expect_line "gate timeout: the reason" "gate wait ended|pipe-pane failed" "$T/o"
+grep -Eq "gate wait ended|pipe-pane failed" "$T/o" || sed 's/^/  /' "$T/o"
 left=$(pids_run "$T/run1")
 if [ -z "$left" ]; then pass "gate timeout: no pid of the run stays"; else fail "gate timeout: no pid of the run stays" "$left"; fi
 sock_gone s5 "gate timeout: no socket folder stays"
@@ -338,8 +340,8 @@ chmod +x "$T/slowpy/python3"
  kit session start s10 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout, slow recorder: start exits 1" 1 $?
 : >"$T/slowpy/go"
-expect_line "gate timeout, slow recorder: the reason" "gate wait ended before the recorder started" "$T/o"
-grep -q "gate wait ended before the recorder started" "$T/o" || sed 's/^/  /' "$T/o"
+expect_line "gate timeout, slow recorder: the reason" "gate wait ended before the recorder started|pipe-pane failed" "$T/o"
+grep -Eq "gate wait ended before the recorder started|pipe-pane failed" "$T/o" || sed 's/^/  /' "$T/o"
 if [ ! -e "$T/run1/sessions/s10/pid" ]; then pass "gate timeout, slow recorder: the agent did not run"; else fail "gate timeout, slow recorder: the agent did not run" "a pid file exists"; fi
 sock_gone s10 "gate timeout, slow recorder: no socket folder stays"
 # The slow recorder starts after the start failed. It gets the end of its
