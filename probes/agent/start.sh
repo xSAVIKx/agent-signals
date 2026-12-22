@@ -75,6 +75,7 @@ fi
 dir=$(cd "$out" && pwd -P)
 os=$(kit_os)
 run=$dir/agent-signals-run-$os-$(date -u +%Y%m%dT%H%M%SZ)
+[ "$home" = real ] || kit_home_caution "$home" "$(kit_work_root "$run")"
 umask 077
 mkdir "$run" 2>/dev/null || kit_die "$KIT_FAIL" "cannot make the run folder $run"
 chmod 700 "$run"

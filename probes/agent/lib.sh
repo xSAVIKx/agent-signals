@@ -392,6 +392,10 @@ kit_temp_place() {
 #                               name of RUN, HASH comes from its path.
 #   AGENT_SIGNALS_WORK=in-run   RUN/work, also in a temp folder (the tests).
 #   AGENT_SIGNALS_WORK=PATH     PATH.
+# An agent reads the settings files in the folders above its work folder.
+# So with a home that is not real and a work folder in the real home, an
+# agent can read the settings of the real home: "kit start" gives a
+# caution (kit_home_caution).
 kit_work_root() {
   case ${AGENT_SIGNALS_WORK:-} in
     in-run) echo "$1/work" ;;
@@ -405,6 +409,50 @@ kit_work_root() {
       fi
       ;;
   esac
+}
+
+# kit_in_home PATH: true when PATH is the real home (HOME) or a folder
+# below it. PATH does not have to exist: the kit resolves the nearest
+# folder above it that exists. A HOME that is "/" or not set is not a home.
+kit_in_home() {
+  [ -n "${HOME:-}" ] && [ "$HOME" != / ] || return 1
+  _ih=$(cd "$HOME" 2>/dev/null && pwd -P) || _ih=${HOME%/}
+  _ip=${1%/} _it=
+  while [ -n "$_ip" ] && [ ! -d "$_ip" ]; do
+    _it=/${_ip##*/}$_it
+    case $_ip in */*) _ip=${_ip%/*} ;; *) _ip=. ;; esac
+  done
+  _ip=$(cd "${_ip:-/}" 2>/dev/null && pwd -P)
+  # The rest of the path, one name at a time: "..", in "new/../x", can go
+  # back to a folder that exists.
+  while [ -n "$_it" ]; do
+    _it=${_it#/} _in=${_it%%/*}
+    case $_it in */*) _it=/${_it#*/} ;; *) _it= ;; esac
+    case $_in in
+      '' | .) continue ;;
+      ..) _ip=${_ip%/*} ;;
+      *) _ip=${_ip%/}/$_in ;;
+    esac
+    [ ! -d "$_ip/" ] || _ip=$(cd "$_ip/" && pwd -P)
+  done
+  for _ir in "$_ih" "${HOME%/}"; do
+    case $_ip/ in "$_ir"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+# kit_home_caution MODE ROOT: a caution on stderr when the home mode MODE is
+# not real, the work root ROOT is in the real home, and the real home has a
+# settings folder of an agent. It never fails: a run folder in the home is
+# usual (a GitHub runner, for example), and the conditions of each step
+# name the project files that the agent can read.
+kit_home_caution() {
+  [ "$1" != real ] && kit_in_home "$2" || return 0
+  _hc=
+  for _hd in .claude .codex .gemini .cursor .opencode .config/opencode .agents; do
+    [ -d "$HOME/$_hd" ] && _hc="$_hc ~/$_hd"
+  done
+  [ -z "$_hc" ] || echo "kit: caution: the work folders are in the real home, and the home mode is $1. An agent can read the settings of the real home as project files:$_hc. To prevent this, set AGENT_SIGNALS_WORK to a folder out of the home and out of the temp folders" >&2
 }
 
 # kit_work_tidy DIR: delete DIR, a work root, when it is empty, and then

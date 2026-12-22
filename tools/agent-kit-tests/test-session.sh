@@ -19,6 +19,40 @@ expect_code "a start with no backend is bad use" 2 $?
 kit session screen nosuch >"$T/out" 2>&1
 expect_code "the screen of an unknown session is bad use" 2 $?
 
+# test_work_root_in_real_home: an agent reads the settings files in the
+# folders above its work folder. "kit start" gives a caution when the home
+# mode is not real, the work root is in the real home, and that home has a
+# settings folder of an agent. The home here is a fake home.
+mkdir -p "$T/hr/.codex" "$T/hn"
+# start_in HOME WORK MODE: "kit start" in the fake home HOME, with the
+# output in $T/out. It deletes the run folder.
+start_in() {
+  (unset AGENT_SIGNALS_WORK && HOME=$1 && export HOME &&
+    { [ -z "$2" ] || { AGENT_SIGNALS_WORK=$2 && export AGENT_SIGNALS_WORK; }; } &&
+    kit start --home "$3" --out "$T") >"$T/out" 2>&1
+  expect_code "work root: kit start with a $3 home exits 0" 0 $?
+  rm -rf "$T"/agent-signals-run-* "$T/.agent-signals-run"
+}
+caution='^kit: caution: the work folders are in the real home, .*: ~/\.codex\. '
+for m in throwaway fixture; do
+  start_in "$T/hr" "" "$m"
+  expect_line "work root: a $m home gets the caution" "$caution" "$T/out"
+done
+start_in "$T/hr" "$T/hr/new/proj" fixture
+expect_line "work root: a work root in the home that does not exist gets the caution" "$caution" "$T/out"
+for w in "$T/new/../hr/proj" "$T/new/./a/../../hr" "$T/hn/x/../../hr/proj"; do
+  start_in "$T/hr" "$w" fixture
+  expect_line "work root: ${w#"$T"/} is in the home and gets the caution" "$caution" "$T/out"
+done
+start_in "$T/hr" "$T/hr/new/../../w0" fixture
+expect_no_line "work root: a path that goes out of the home again gets no caution" '^kit: caution' "$T/out"
+start_in "$T/hr" "" real
+expect_no_line "work root: a real home gets no caution" '^kit: caution' "$T/out"
+start_in "$T/hr" "$T/w0" fixture
+expect_no_line "work root: a work root out of the home gets no caution" '^kit: caution' "$T/out"
+start_in "$T/hn" "" fixture
+expect_no_line "work root: a home with no agent settings gets no caution" '^kit: caution' "$T/out"
+
 # With no usable uv and no pyte, the pty backend exits 3.
 mkdir "$T/nopyte"
 printf '#!/bin/sh\nexit 1\n' >"$T/nopyte/uv"
