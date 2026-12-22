@@ -499,10 +499,11 @@ rule "project key" 's#(^|[/\\ "])-?(srv|Users|home|var-lib|work)-[A-Za-z0-9._-]+
   printf 's#(^|[/\\\\ "])%s%s[A-Za-z0-9._-]*#\\1-work-example#g\n' "$d" "$k"
 done >"$tmp/keys"
 rule "project key" "$(cat "$tmp/keys")"
-# This rule also runs two times, as word_rule does. Its replacement is @K@
-# until then, because the rule would match -work-example again.
-pk='s#([/\\]projects[/\\])[A-Za-z0-9._]*-[A-Za-z0-9._-]*([/\\"]|$)#\1@K@\2#g'
-rule "project key" "$pk; $pk; s#@K@#-work-example#g"
+# This rule also runs two times, as word_rule does. Its replacement is the
+# byte 1 until then, because the rule would match -work-example again.
+mark=$(printf '\001')
+pk="s#([/\\\\]projects[/\\\\])[A-Za-z0-9._]*-[A-Za-z0-9._-]*([/\\\\\"]|\$)#\\1$mark\\2#g"
+rule "project key" "$pk; $pk; s#([/\\\\]projects[/\\\\])$mark#\\1-work-example#g"
 
 [ -n "$user" ] && word_rule "account name" "s#(^|[^A-Za-z0-9_.-])$(q "$user")([^A-Za-z0-9_-]|\$)#\\1dev\\2#g"
 [ -n "${SCRUB_DOMAIN:-}" ] && word_rule "domain" "s#(^|[^A-Za-z0-9_-])$(q "$SCRUB_DOMAIN")([^A-Za-z0-9_-]|\$)#\\1domain\\2#g"
@@ -544,10 +545,11 @@ at=$(printf '\001')
 keep="s#(^|[^A-Za-z0-9._%+-])([0-9]+-[a-z0-9-]+)@($kb)\\.txt(\\.?([^A-Za-z0-9.-]|\$))#\\1\\2$at\\3.txt\\4#g"
 rule "email" "$keep; $keep; s#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}#<email>#g; s#$at#@#g"
 # The plan of the login: "Claude Max" in the Claude Code welcome box, and
-# "(Google AI Pro)" after the account of agy.
+# "(Google AI Pro)" after the account of agy. The Claude rule runs two times,
+# as word_rule does.
 pl='(^|[^A-Za-z0-9_])Claude (Max|Pro|Plus|Team|Ultra|Enterprise)([^A-Za-z0-9_]|$)'
-word_rule "plan name" "s#$pl#\\1Claude <plan>\\3#g"
-rule "plan name" "s#\\(Google AI (Pro|Plus|Ultra)\\)#(<plan>)#g"
+pl="s#$pl#\\1Claude <plan>\\3#g"
+rule "plan name" "$pl; $pl; s#\\(Google AI (Pro|Plus|Ultra)\\)#(<plan>)#g"
 # A dotted quad after "v" or "version", or before a letter, "-" or "+", is a
 # version number. Its dots become @D@ until the IP rule is done. Each other
 # rule here runs two times, for the reason that word_rule gives.
