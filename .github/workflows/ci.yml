@@ -143,6 +143,11 @@ jobs:
         run: sh tools/test-probe-lib.sh
       - name: Kit test runner test
         run: sh tools/test-kit-runner.sh
+      # The Probes workflow runs all kit tests, but not for a change in
+      # corpus/. This test compares each corpus screen with the regexes of
+      # the kit.
+      - name: Kit regexes agree with the corpus
+        run: sh tools/test-agent-kit.sh tools/agent-kit-tests/test-core-plan.sh
       - name: Trace issues test
         run: sh tools/test-trace-issues.sh
       - name: Screen import test

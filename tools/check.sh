@@ -10,8 +10,9 @@
 # prints one line: "ok", "skip" with the missing tool, or "FAIL". The output
 # of a failed check comes at the end.
 #
-# The tests of the agent kit are not here: they take many minutes. For a
-# change in probes/agent or in its tests, run tools/test-agent-kit.sh too.
+# Only one test of the agent kit is here, the one that reads the corpus: all
+# of them take many minutes. For a change in probes/agent or in its tests, run
+# tools/test-agent-kit.sh too.
 # Exit status: 0 when no check failed, 1 when one failed, 2 for a bad name.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -29,6 +30,7 @@ names() {
   echo markdown-links
   echo driver
   echo orchestrator-self-test
+  echo kit-regexes
   # Each test script of tools/ is a check, so a new one is here at once. The
   # tests of the kit are the exception.
   for f in tools/test-*.sh tools/test-*.py; do
@@ -98,6 +100,8 @@ one() {
       uv run -q --no-project --python 3.12 --with pyte==0.8.2 --with wcwidth==0.9.4 \
         python -B -m unittest discover -s scenarios/tests
       ;;
+    # The one kit test that reads the corpus screens.
+    kit-regexes) sh tools/test-agent-kit.sh tools/agent-kit-tests/test-core-plan.sh ;;
     orchestrator-self-test) sh tools/test-orchestrator.sh --self-test ;;
     *) if [ -f "tools/$1.sh" ]; then sh "tools/$1.sh"; else python3 -I "tools/$1.py"; fi ;;
   esac
