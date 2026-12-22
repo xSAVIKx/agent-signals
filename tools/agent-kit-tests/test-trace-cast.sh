@@ -271,11 +271,13 @@ for a in "\$@"; do
     [ "\${WRAP_MODE:-}" = fail ] && exit 1
     if [ "\${WRAP_MODE:-}" = slow ]; then
       i=0
-      while [ "\$("$real_tmux" -S "\$wsock" display -p -t kit '#{pane_dead_status}' 2>/dev/null)" != 125 ] &&
-        [ "\$i" -lt 600 ]; do
+      while ds=\$("$real_tmux" -S "\$wsock" display -p -t kit '#{pane_dead_status}' 2>/dev/null)
+        [ "\$ds" != 125 ] && [ "\$i" -lt 600 ]; do
         sleep 0.05
         i=\$((i + 1))
       done
+      # WRAP_DS=FILE: write the last pane status to FILE.
+      [ -z "\${WRAP_DS:-}" ] || echo "\$ds" >"\$WRAP_DS"
     fi
     # WRAP_RC=FILE: write the exit code of pipe-pane to FILE.
     if [ -n "\${WRAP_RC:-}" ]; then
@@ -309,13 +311,16 @@ if [ -z "$left" ]; then pass "fixture, pipe-pane fails: no pid of the run stays"
 sock_gone s6 "fixture, pipe-pane fails: no socket folder stays"
 
 # The gate wait ends before the recorder starts: the start exits 1.
-(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
+(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; WRAP_DS=$T/s5.ds; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE WRAP_DS KIT_TRACE_GATE_TURNS
  kit session start s5 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout: start exits 1" 1 $?
-# On a slow machine the pane ends before pipe-pane runs. The reason is then
-# "pipe-pane failed" (Probes run 50969277761, ubuntu-slim).
-expect_line "gate timeout: the reason" "gate wait ended|pipe-pane failed" "$T/o"
-grep -Eq "gate wait ended|pipe-pane failed" "$T/o" || sed 's/^/  /' "$T/o"
+# With pane status 125 the reason is the end of the gate wait. On a slow
+# machine tmux can give no status. The reason is then "pipe-pane failed"
+# (Probes run 50969277761, ubuntu-slim).
+why='gate wait ended'
+[ "$(cat "$T/s5.ds" 2>/dev/null)" = 125 ] || why='gate wait ended|pipe-pane failed'
+expect_line "gate timeout: the reason" "$why" "$T/o"
+grep -Eq "$why" "$T/o" || sed 's/^/  /' "$T/o"
 left=$(pids_run "$T/run1")
 if [ -z "$left" ]; then pass "gate timeout: no pid of the run stays"; else fail "gate timeout: no pid of the run stays" "$left"; fi
 sock_gone s5 "gate timeout: no socket folder stays"
@@ -340,8 +345,11 @@ chmod +x "$T/slowpy/python3"
  kit session start s10 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout, slow recorder: start exits 1" 1 $?
 : >"$T/slowpy/go"
-expect_line "gate timeout, slow recorder: the reason" "gate wait ended before the recorder started|pipe-pane failed" "$T/o"
-grep -Eq "gate wait ended before the recorder started|pipe-pane failed" "$T/o" || sed 's/^/  /' "$T/o"
+# "pipe-pane failed" is a correct reason only when pipe-pane failed.
+why='gate wait ended before the recorder started'
+[ "$(cat "$T/s10.rc" 2>/dev/null)" = 0 ] || why="$why|pipe-pane failed"
+expect_line "gate timeout, slow recorder: the reason" "$why" "$T/o"
+grep -Eq "$why" "$T/o" || sed 's/^/  /' "$T/o"
 if [ ! -e "$T/run1/sessions/s10/pid" ]; then pass "gate timeout, slow recorder: the agent did not run"; else fail "gate timeout, slow recorder: the agent did not run" "a pid file exists"; fi
 sock_gone s10 "gate timeout, slow recorder: no socket folder stays"
 # The slow recorder starts after the start failed. It gets the end of its
