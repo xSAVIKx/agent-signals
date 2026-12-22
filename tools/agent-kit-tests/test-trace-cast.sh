@@ -104,7 +104,7 @@ else
   fail "session: the pid file equals the AGENT_PID of sessions.tsv" "$(cat "$sdir/pid") / $agent_pid"
 fi
 # The pane pid is the agent pid: the gate loop ended with exec.
-if [ -e "$sdir/gate" ]; then pass "session: the gate file exists"; else fail "session: the gate file exists" "no file"; fi
+if [ -e "$sdir/gate" ]; then pass "session: the gate exists"; else fail "session: the gate exists" "no folder"; fi
 cp "$sdir/recorder.pid" "$T/s1.rec.pid" 2>/dev/null
 # The recorder is in RUN/pids/, so the checks of the run and "stop --all"
 # see it.
@@ -252,12 +252,15 @@ pane=$(tmux -S "$sock" display -p -t kit '#{pane_start_command}' 2>/dev/null)
 kit session stop s2 >"$T/o" 2>&1
 if [ ! -e "$raw/terminal.cast" ]; then pass "network only: no cast file"; else fail "network only: no cast file" "file exists"; fi
 case $pane in
-  *gate*) fail "network only: no gate wait in the pane command" "$pane" ;;
+  *mkdir*) fail "network only: no gate wait in the pane command" "$pane" ;;
   *) pass "network only: no gate wait in the pane command" ;;
 esac
 
 # A tmux wrapper: WRAP_MODE=fail makes pipe-pane fail. WRAP_MODE=slow
-# starts pipe-pane only after the pane gave up at the gate (exit 125). A
+# starts pipe-pane only after the pane gave up at the gate (exit 125).
+# WRAP_MODE=blind is the same, but tmux gives no exit status and accepts
+# pipe-pane for the dead pane. This gives the failure of Probes run
+# 51080754647 (ubuntu-22.04-arm), where "start" passed with no agent. A
 # fixed delay of 1 s was not sufficient on ubuntu-slim: the pane was not
 # always dead at that time, and the start gave a different reason.
 real_tmux=$(command -v tmux)
@@ -267,8 +270,20 @@ cat >"$T/wrap/tmux" <<WRAPEOF
 wsock=
 [ "\$1" = -S ] && wsock=\$2
 for a in "\$@"; do
+  [ "\${WRAP_MODE:-}" = blind ] && [ "\$a" = '#{pane_dead_status}' ] && exit 0
   if [ "\$a" = pipe-pane ]; then
     [ "\${WRAP_MODE:-}" = fail ] && exit 1
+    if [ "\${WRAP_MODE:-}" = blind ]; then
+      ppid=\$("$real_tmux" -S "\$wsock" display -p -t kit '#{pane_pid}')
+      i=0
+      while kill -0 "\$ppid" 2>/dev/null && [ "\$i" -lt 600 ]; do
+        sleep 0.05
+        i=\$((i + 1))
+      done
+      for cmd in "\$@"; do :; done
+      sh -c "\$cmd" </dev/null >/dev/null 2>&1 &
+      exit 0
+    fi
     if [ "\${WRAP_MODE:-}" = slow ]; then
       i=0
       while ds=\$("$real_tmux" -S "\$wsock" display -p -t kit '#{pane_dead_status}' 2>/dev/null)
@@ -276,8 +291,6 @@ for a in "\$@"; do
         sleep 0.05
         i=\$((i + 1))
       done
-      # WRAP_DS=FILE: write the last pane status to FILE.
-      [ -z "\${WRAP_DS:-}" ] || echo "\$ds" >"\$WRAP_DS"
     fi
     # WRAP_RC=FILE: write the exit code of pipe-pane to FILE.
     if [ -n "\${WRAP_RC:-}" ]; then
@@ -311,19 +324,26 @@ if [ -z "$left" ]; then pass "fixture, pipe-pane fails: no pid of the run stays"
 sock_gone s6 "fixture, pipe-pane fails: no socket folder stays"
 
 # The gate wait ends before the recorder starts: the start exits 1.
-(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; WRAP_DS=$T/s5.ds; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE WRAP_DS KIT_TRACE_GATE_TURNS
+(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=slow; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
  kit session start s5 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
 expect_code "gate timeout: start exits 1" 1 $?
-# With pane status 125 the reason is the end of the gate wait. On a slow
-# machine tmux can give no status. The reason is then "pipe-pane failed"
-# (Probes run 50969277761, ubuntu-slim).
-why='gate wait ended'
-[ "$(cat "$T/s5.ds" 2>/dev/null)" = 125 ] || why='gate wait ended|pipe-pane failed'
-expect_line "gate timeout: the reason" "$why" "$T/o"
-grep -Eq "$why" "$T/o" || sed 's/^/  /' "$T/o"
+# The pane takes the gate before it ends, so the reason is the same when
+# tmux gives no exit status (Probes run 50969277761, ubuntu-slim).
+expect_line "gate timeout: the reason" 'gate wait ended before the recorder started' "$T/o"
 left=$(pids_run "$T/run1")
 if [ -z "$left" ]; then pass "gate timeout: no pid of the run stays"; else fail "gate timeout: no pid of the run stays" "$left"; fi
 sock_gone s5 "gate timeout: no socket folder stays"
+
+# The same, but tmux says nothing about the dead pane. The start exits 1,
+# because the pane took the gate.
+(PATH="$T/wrap:$PATH"; KIT_TRACE=$raw; KIT_TRACE_CHECKS=; WRAP_MODE=blind; KIT_TRACE_GATE_TURNS=4; export PATH KIT_TRACE KIT_TRACE_CHECKS WRAP_MODE KIT_TRACE_GATE_TURNS
+ kit session start s12 stub --via tmux --cmd "sh '$stub'") >"$T/o" 2>&1
+expect_code "gate timeout, no pane status: start exits 1" 1 $?
+expect_line "gate timeout, no pane status: the reason" 'gate wait ended before the recorder started' "$T/o"
+if [ ! -e "$T/run1/sessions/s12/pid" ]; then pass "gate timeout, no pane status: the agent did not run"; else fail "gate timeout, no pane status: the agent did not run" "a pid file exists"; fi
+left=$(pids_run "$T/run1")
+if [ -z "$left" ]; then pass "gate timeout, no pane status: no pid of the run stays"; else fail "gate timeout, no pane status: no pid of the run stays" "$left"; fi
+sock_gone s12 "gate timeout, no pane status: no socket folder stays"
 
 # The gate wait ends while pipe-pane works, but the recorder is slow to
 # start: a python3 wrapper runs trace-cast.py only after the test makes

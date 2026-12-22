@@ -66,10 +66,14 @@
 # The terminal check: with KIT_TRACE set, and KIT_TRACE_CHECKS empty or a
 # comma list that has the word "terminal", the tmux backend records the
 # output of the pane as asciicast v2 in $KIT_TRACE/terminal.cast. The pane
-# command first waits for the file "gate" in the state folder (a loop of
+# command first waits for the folder "gate" in the state folder (a loop of
 # sleep 0.05, 10 seconds at most; KIT_TRACE_GATE_TURNS sets the number of
-# turns, 200 by default). When the gate wait ends with no gate, the pane
-# exits with 125 and does not run the agent, and "start" fails. When
+# turns, 200 by default). When the wait ends with no gate, the pane makes
+# the gate itself, exits with 125 and does not run the agent. mkdir works
+# for one of the two only: when "start" cannot make the gate, the pane gave
+# up, and "start" fails. It does not ask tmux for the exit status of the
+# pane: in one Probes run on ubuntu-22.04-arm the status did not come, and
+# "start" passed with no agent (2026-12-22). When
 # pipe-pane fails, "start" stops the server and fails. "start" runs
 # "tmux pipe-pane" with trace-cast.py (option --ready FILE). It waits for
 # the file "ready" in the state folder, which the recorder makes after it
@@ -662,8 +666,9 @@ do_start() {
       # remain-on-exit keeps the last screen after the agent ends. The
       # pane gets the TERM of the pty backend.
       printf 'set -g remain-on-exit on\nset -g default-terminal %s\n' "$term" >"$sdir/tmux.conf"
-      # With the terminal check, the pane waits for the gate file first.
-      rm -f "$sdir/gate" "$sdir/ready" "$sdir/recorder-failed" \
+      # With the terminal check, the pane waits for the gate first.
+      rm -rf "$sdir/gate"
+      rm -f "$sdir/ready" "$sdir/recorder-failed" \
         "$sdir/recorder.pid" "$sdir/recorder.start" "$sdir/trace"
       # "stop" reads the trace folder from this file, not from the
       # KIT_TRACE of its caller.
@@ -671,7 +676,7 @@ do_start() {
       gate_wait=
       gate_arg=
       gate_turns=
-      [ -n "$trace_term" ] && gate_arg=$sdir/gate && gate_turns=${KIT_TRACE_GATE_TURNS:-200} && gate_wait='i=0; while [ ! -e "$1" ] && [ "$i" -lt "$2" ]; do sleep 0.05; i=$((i+1)); done; [ -e "$1" ] || exit 125; '
+      [ -n "$trace_term" ] && gate_arg=$sdir/gate && gate_turns=${KIT_TRACE_GATE_TURNS:-200} && gate_wait='i=0; while [ ! -e "$1" ] && [ "$i" -lt "$2" ]; do sleep 0.05; i=$((i+1)); done; if mkdir "$1" 2>/dev/null || [ ! -d "$1" ]; then exit 125; fi; '
       env -i "$@" \
         tmux -S "$sock" -f "$sdir/tmux.conf" new-session -d -s kit \
         -x "$COLS" -y "$ROWS" -c "$work" \
@@ -698,7 +703,7 @@ do_start() {
             _n=$((_n + 1))
             _ds=$(tm display -p -t kit '#{pane_dead_status}' 2>/dev/null)
           done
-          [ "$_ds" = 125 ] &&
+          { [ "$_ds" = 125 ] || [ -d "$sdir/gate" ]; } &&
             _why="the gate wait ended before the recorder started: the agent did not run"
           tm kill-server >/dev/null 2>&1
           [ -n "$server" ] && rm -f "$run/pids/$server"
@@ -734,12 +739,13 @@ do_start() {
             kit_add_pid "$run" "$_rp" "recorder $name"
             ;;
         esac
-        : >"$sdir/gate"
-        # A pane that ended with 125 gave up at the gate (10 s at most).
-        if [ "$(tm display -p -t kit '#{pane_dead_status}' 2>/dev/null)" = 125 ]; then
+        if ! mkdir "$sdir/gate" 2>/dev/null; then
+          _why="cannot make the gate: the agent did not run"
+          [ -d "$sdir/gate" ] &&
+            _why="the gate wait ended before the recorder started: the agent did not run"
           tm kill-server >/dev/null 2>&1
           [ -n "$server" ] && rm -f "$run/pids/$server"
-          start_die 1 "the gate wait ended before the recorder started: the agent did not run"
+          start_die 1 "$_why"
         fi
       fi
       ;;
