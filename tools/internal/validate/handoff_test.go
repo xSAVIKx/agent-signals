@@ -53,6 +53,17 @@ func TestHandoffRules(t *testing.T) {
 		{"bad turn", "## claude", "## other", "not from Operator"},
 		{"long turn", "Write the test for an empty settings file.", strings.Repeat("y", 1001), "more than 1,000"},
 		{"seven turns", "## Operator\n", strings.Repeat("## Operator\nA turn.\n\n", 6) + "## Operator\n", "more than 6"},
+		{"bad UTF-8", "# Goal", "# Goal\xff", "not valid UTF-8"},
+		{"no front matter", "---\n", "", "does not start with a front matter block"},
+		{"open front matter", "\n---\n", "\n", "the front matter block has no end"},
+		{"front matter is a list", "format: ", "- format: ", "not a YAML map of strings"},
+		{"other format", "format: handoff-note/1", "format: handoff-note/2", "format is not handoff-note/1"},
+		{"other from_agent", "from_agent: claude", "from_agent: other", "from_agent and to_agent must be"},
+		{"other to_agent", "to_agent: agy", "to_agent: other", "from_agent and to_agent must be"},
+		{"empty from_session", "from_session: example-session-1", `from_session: ""`, "from_session is empty"},
+		{"text before the sections", "# Goal\n", "Some text.\n\n# Goal\n", "text before the first section"},
+		{"unknown section", "# Recent turns", "# Notes\n\n# Recent turns", "unknown section: Notes"},
+		{"text before the turns", "# Recent turns\n", "# Recent turns\n\nSome text.\n", "text before the first turn"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -95,6 +106,26 @@ func TestHandoffFixturesInCheck(t *testing.T) {
 			"case symbolic-link-note: a case with a symbolic link must be refused",
 			"case symbolic-link-other: make is not",
 		}},
+		{"bad case fields", `{"format": "handoff-note/2", "spec": "docs/specs/none.md", "cases": [
+  {"name": "valid", "file": "valid.md", "expect": "accept"},
+  {"name": "valid", "file": "valid.md", "expect": "accept"},
+  {"name": "", "file": "valid.md", "expect": "accept"},
+  {"name": "other-result", "file": "valid.md", "expect": "maybe"},
+  {"name": "two-sources", "file": "valid.md", "make": "sh none.sh note DIR TOOL", "expect": "refuse"},
+  {"name": "no-source", "expect": "refuse"},
+  {"name": "no-file", "file": "none.md", "expect": "refuse"},
+  {"name": "bad-note", "file": "bad.md", "expect": "accept"}]}`, []string{
+			"format is not handoff-note/1",
+			`spec "docs/specs/none.md" does not exist`,
+			`case name "valid" is empty or not unique`,
+			`case name "" is empty or not unique`,
+			"case other-result: expect is not accept or refuse",
+			"case two-sources: give file or make, not both",
+			"case no-source: give file or make, not both",
+			handoffDir + "/none.md: ",
+			"case bad-note: a reader must accept the note, but it breaks: the note does not start",
+		}},
+		{"unknown field", head + `], "other": 1}`, []string{"unknown field"}},
 		{"text after the object", head + `]}{}`, []string{"text after the JSON object"}},
 	}
 	for _, r := range runs {
@@ -103,6 +134,7 @@ func TestHandoffFixturesInCheck(t *testing.T) {
 			write(t, root, "docs/specs/spec.md", "# Spec\n")
 			write(t, root, handoffDir+"/cases.json", r.cases)
 			write(t, root, handoffDir+"/valid.md", string(readFixture(t, "valid.md")))
+			write(t, root, handoffDir+"/bad.md", "# Goal\n")
 			text := ""
 			for _, p := range check(t, root) {
 				text += p.String() + "\n"
