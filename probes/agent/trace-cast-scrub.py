@@ -59,7 +59,8 @@ scrub the decoded text of each event, and encodes the result again:
         ones above (keyboard modes, queries), the other private modes,
         the reset of a mode other than LNM, the set of mode 2 or 12,
         DECSCUSR " q", DECRQM "$p", DECSCA 0 and 2 '"q', the bell volumes
-        " t" and " u", the character sets, and the other ESC sequences.
+        " t" and " u", the character sets, ESC = and ESC >, and the
+        strings (OSC, DCS, SOS, PM, APC) that draw nothing.
       - Refused: IRM 4 h and each other set of a mode that is not
         listed above; the private modes DECCOLM 3 (set or reset),
         DECOM 6, reverse wrap 45 and 1045, and DECLRMM 69 (set);
@@ -70,8 +71,10 @@ scrub the decoded text of each event, and encodes the result again:
         TBC g, CTC W, SIMD ^); each other CSI with intermediate bytes
         (for example SL " @", SR " A", DECIC "'}", DECDC "'~", DECFRA
         "$x", DECCRA "$v", DECSTR "!p"); a CSI with parameters that the
-        model cannot read; HTS ESC H, DECBI ESC 6, DECFI ESC 9; and a C1
-        control character (U+0080 to U+009F).
+        model cannot read; each other ESC sequence (for example HTS ESC H,
+        DECBI ESC 6, DECFI ESC 9, DECALN ESC # 8); a string that draws an
+        image or a text (OSC 66, OSC 1337 File, sixel, the kitty
+        graphics); and a C1 control character (U+0080 to U+009F).
       A refusal names the sequence (not the text of the cast). The model
       does not know the character sets: a terminal can show a different
       glyph, but it does not move a cell.
@@ -189,6 +192,19 @@ CSI_HARMLESS = "cimnqxR"
 # The sequences with intermediate bytes that do not change a cell or the
 # cursor: DECSCUSR, DECRQM, DECSCA (0 and 2), and the bell volumes.
 CSI_INTER_OK = (" q", "$p", "?$p", "\"q", " t", " u")
+# The ESC sequences that do not change a cell or the cursor: the keypad
+# modes = and >, ST, the character sets, and UTF-8 on or off. An ESC with
+# no character after it is the start of the next sequence.
+ESC_HARMLESS = re.compile("\x1b(?:[=>\\\\]|[()*+][0-~]|%[@G])?")
+# The second character of an OSC, DCS, SOS, PM or APC sequence.
+STRINGS = ("]", "P", "X", "^", "_")
+# The strings that draw: OSC 66 (sized text of kitty; opencode 2.6.6 sends one
+# with only a space, to ask the terminal, and that one passes), OSC 1337 File,
+# MultipartFile and FilePart (an image of iTerm2), DCS q (sixel), and APC G
+# (an image of kitty) with an action other than a=q (query) or a=d (delete).
+STRING_DRAWS = re.compile(
+    "\x1b(?:\\]66;[^;\x07\x1b]*; *[^ \x07\x1b]|\\]1337;(?:File|MultipartFile|FilePart)|P[0-9;]*q|_G(?!(?:[^;\x1b]*,)?a=[qd](?:[,;\x1b]|$)))"
+)
 # The private modes that the model does not model and that move cells:
 # DECOM 6, reverse wrap 45 and 1045, DECLRMM 69. DECCOLM 3 is refused
 # when set and when reset.
@@ -679,10 +695,20 @@ class Screen:
                 self.y = max(self.y - 1, 0)
         elif seq == "\x1bc":
             self.reset()
-        elif seq in ("\x1bH", "\x1b6", "\x1b9"):
-            # HTS (a tab stop), DECBI and DECFI (back and forward index,
-            # which can shift the columns).
-            self.refuse("ESC " + seq[1])
+        elif seq[1:2] in STRINGS:
+            self.string(seq)
+        elif not ESC_HARMLESS.fullmatch(seq):
+            # HTS H (a tab stop), DECBI 6 and DECFI 9 (they can shift the
+            # columns), DECALN # 8 (it fills the screen), the double width
+            # lines # 3 to # 6, and each ESC sequence that is not known.
+            self.refuse("ESC " + seq[1:])
+
+    def string(self, seq):
+        """An OSC, DCS, SOS, PM or APC sequence, or its first part. Most
+        show nothing. The ones that draw an image or a text are refused:
+        they move the cursor."""
+        if STRING_DRAWS.match(seq):
+            self.refuse("a string that draws (ESC %s)" % seq[1])
 
     def write(self, run):
         """Put RUN, a text with no control character. A run of narrow
@@ -711,6 +737,10 @@ class Screen:
         if "\x18" in text or "\x1a" in text:
             # CAN and SUB end an open sequence. The model does not.
             self.refuse("CAN or SUB")
+        if C1_RE.search(text):
+            # A terminal can read U+0080..U+009F as C1 controls (U+009B
+            # is CSI, and U+009C ends a string). The model does not.
+            self.refuse("a C1 control character")
         if self.in_string:
             # An OSC ends at BEL, and each string ends at the first ESC, as
             # a short one does (SEQ_RE). An ESC that starts no ST starts
@@ -729,12 +759,9 @@ class Screen:
                 text = text[m.start():]
             self.in_string = ""
         text, self.pending = split_pending(self.pending + text)
-        if C1_RE.search(text):
-            # A terminal can read U+0080..U+009F as C1 controls (U+009B
-            # is CSI). The model does not.
-            self.refuse("a C1 control character")
         if len(self.pending) > PENDING_MAX:
-            if self.pending[1:2] in ("]", "P", "X", "^", "_"):
+            if self.pending[1:2] in STRINGS:
+                self.string(self.pending)
                 self.in_string = self.pending[1]
                 self.str_esc = False
             else:

@@ -806,6 +806,20 @@ cases = {
     "refuse-wrap-1049": ["x" * 40 + C + "?1049h" + C + "6;1H" + C + "?1049l/var/lib/Z" + C + "Dprivate"],
     "refuse-wrap-47": [C + "1;25H/var/lib/privatX" + C + "?47h" + C + "1;40HZ" + C + "?47le"],
     "refuse-wrap-1047": [C + "1;25H/var/lib/privatX" + C + "?1047h" + C + "1;40HZ" + C + "?1047le"],
+    "refuse-decaln": [E + "#8/var/lib/PRIVAT"],
+    "refuse-double-width": ["a" + E + "#6"],
+    "refuse-esc-unknown": ["a" + E + "l"],
+    "refuse-c1-in-long-string": [E + "_" + "q" * 4095, "\u009c/var/lib/other"],
+    "refuse-sixel": ["a" + E + "P0;1q#0~" + E + "\\"],
+    "refuse-kitty-image": ["a" + E + "_Ga=T,f=100;AAAA" + E + "\\"],
+    "refuse-long-kitty-image": [E + "_Gf=100;" + "A" * 5000, "AA" + E + "\\"],
+    "refuse-iterm-image": ["a" + E + "]1337;File=inline=1:AAAA\u0007"],
+    "refuse-sized-text": ["a" + E + "]66;s=2;b\u0007"],
+    "pass-strings": [
+        E + "]0;t\u0007" + E + "]11;?" + E + "\\" + E + "]1337;SetMark\u0007" + E + "]8;;\u0007" + E + "P+q544e" + E + "\\"
+        + E + "P$qm" + E + "\\" + E + "_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA" + E + "\\" + E + "_Ga=d" + E + "\\"
+        + E + "]66;w=1; " + E + "\\" + E + "=" + E + ">" + E + ")0" + E + "%G ok\r\n"
+    ],
     "refuse-can": ["a" + E + "]0;b\u0018c"],
     "refuse-sub": ["a" + E + "]0;b\u001ac"],
     # More cells than the limit of 10000 for one count.
