@@ -40,6 +40,12 @@ for m in throwaway fixture; do
 done
 start_in "$T/hr" "$T/hr/new/proj" fixture
 expect_line "work root: a work root in the home that does not exist gets the caution" "$caution" "$T/out"
+for w in "$T/new/../hr/proj" "$T/new/./a/../../hr" "$T/hn/x/../../hr/proj"; do
+  start_in "$T/hr" "$w" fixture
+  expect_line "work root: ${w#"$T"/} is in the home and gets the caution" "$caution" "$T/out"
+done
+start_in "$T/hr" "$T/hr/new/../../w0" fixture
+expect_no_line "work root: a path that goes out of the home again gets no caution" '^kit: caution' "$T/out"
 start_in "$T/hr" "" real
 expect_no_line "work root: a real home gets no caution" '^kit: caution' "$T/out"
 start_in "$T/hr" "$T/w0" fixture

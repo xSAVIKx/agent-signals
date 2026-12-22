@@ -422,7 +422,19 @@ kit_in_home() {
     _it=/${_ip##*/}$_it
     case $_ip in */*) _ip=${_ip%/*} ;; *) _ip=. ;; esac
   done
-  _ip=$(cd "${_ip:-/}" 2>/dev/null && pwd -P)$_it
+  _ip=$(cd "${_ip:-/}" 2>/dev/null && pwd -P)
+  # The rest of the path, one name at a time: "..", in "new/../x", can go
+  # back to a folder that exists.
+  while [ -n "$_it" ]; do
+    _it=${_it#/} _in=${_it%%/*}
+    case $_it in */*) _it=/${_it#*/} ;; *) _it= ;; esac
+    case $_in in
+      '' | .) continue ;;
+      ..) _ip=${_ip%/*} ;;
+      *) _ip=${_ip%/}/$_in ;;
+    esac
+    [ ! -d "$_ip/" ] || _ip=$(cd "$_ip/" && pwd -P)
+  done
   for _ir in "$_ih" "${HOME%/}"; do
     case $_ip/ in "$_ir"/*) return 0 ;; esac
   done
