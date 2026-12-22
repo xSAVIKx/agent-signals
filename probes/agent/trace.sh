@@ -63,7 +63,10 @@
 #   8. Run trace-build.py into RUN/.trace/out. Scrub each output file with
 #      tools/scrub.sh into RUN/traces/NN-NAME@BACKEND/. The cast goes
 #      through trace-cast-scrub.py, which scrubs the text of each event
-#      and keeps each line valid JSON. NN is one more than
+#      and keeps each line valid JSON. It refuses a cast that still
+#      shows the home or a root of SCRUB_EXTRA when the control
+#      sequences are removed or played (a path that a cursor move
+#      split). NN is one more than
 #      the highest number in RUN/traces/. With KIT_TRACE_KEEP_RAW=1, scrub
 #      also the raw files t0, checks, states.tsv, sessions.tsv,
 #      hangup.tsv, ebpf.txt, ebpf-clock and skipped.tsv (each one that
