@@ -173,6 +173,8 @@ jobs:
           sudo umount "$d"
           exit "$rc"
       - name: Kit through the one-liner
+        # A failed kit test does not hide the result of this step.
+        if: ${{ !cancelled() }}
         # The one-liner reads a local archive here, so the step needs no
         # network.
         run: |
