@@ -22,10 +22,7 @@ const agentTask = "tasks/run-the-kit-as-an-agent.md"
 // and a copy button, that the button works with the plain script of the
 // site, and that the site serves the task file at the URL of the prompt.
 func TestHomePageHasThePrompt(t *testing.T) {
-	files, err := Build("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := realSite(t)
 	byPath := map[string][]byte{}
 	for _, f := range files {
 		byPath[f.Path] = f.Data
