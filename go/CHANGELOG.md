@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.25.0](https://github.com/xSAVIKx/agent-signals/compare/go/v0.24.0...go/v0.25.0) (2026-12-23)
+
+
+### Features
+
+* **facts:** add facts 111 to 113 and kit screens of Codex CLI 0.175.0 and 0.178.0 ([#270](https://github.com/xSAVIKx/agent-signals/issues/270)) ([6072ca8](https://github.com/xSAVIKx/agent-signals/commit/6072ca8c26b7484af9d91db163abbc84fd64742c))
+* **go:** add ValidFrom and SupersededBy to Screen ([#279](https://github.com/xSAVIKx/agent-signals/issues/279)) ([628ce24](https://github.com/xSAVIKx/agent-signals/commit/628ce24f3480e72dacf5a1092d08c33aafd11a28))
+
+
+### Bug Fixes
+
+* **corpus:** record the account name replacement of older Codex CLI screens ([#255](https://github.com/xSAVIKx/agent-signals/issues/255)) ([f16f1b1](https://github.com/xSAVIKx/agent-signals/commit/f16f1b13ad982570b72c853068ec1770ef189a4a))
+* **go:** record a Cursor stream of the fake model before its headers go out ([#284](https://github.com/xSAVIKx/agent-signals/issues/284)) ([2bbff15](https://github.com/xSAVIKx/agent-signals/commit/2bbff157d77d72d651dc34bca78d684232f0ecf6))
+
 ## [0.24.0](https://github.com/xSAVIKx/agent-signals/compare/go/v0.23.0...go/v0.24.0) (2026-12-17)
 
 

@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.32.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.31.0...corpus-v0.32.0) (2026-12-23)
+
+
+### Features
+
+* **facts:** add facts 111 to 113 and kit screens of Codex CLI 0.175.0 and 0.178.0 ([#270](https://github.com/xSAVIKx/agent-signals/issues/270)) ([6072ca8](https://github.com/xSAVIKx/agent-signals/commit/6072ca8c26b7484af9d91db163abbc84fd64742c))
+* **kit:** add the Claude Code steps for a shell dialog, unsent text and no spinner verbs ([#268](https://github.com/xSAVIKx/agent-signals/issues/268)) ([a419fbc](https://github.com/xSAVIKx/agent-signals/commit/a419fbc377c111f3bf369515147a21e4264bb8ef))
+* **tools:** add a script that compares the corpus versions with the releases ([#281](https://github.com/xSAVIKx/agent-signals/issues/281)) ([b91729e](https://github.com/xSAVIKx/agent-signals/commit/b91729ecc39c5f8b3825b5e1360115b23e52c17b))
+* **tools:** add one command for the checks before a commit ([#282](https://github.com/xSAVIKx/agent-signals/issues/282)) ([d97f043](https://github.com/xSAVIKx/agent-signals/commit/d97f0430a712c5a3ce428c2a3d5fc79390b3fa39))
+
+
+### Bug Fixes
+
+* **corpus:** record the account name replacement of older Codex CLI screens ([#255](https://github.com/xSAVIKx/agent-signals/issues/255)) ([f16f1b1](https://github.com/xSAVIKx/agent-signals/commit/f16f1b13ad982570b72c853068ec1770ef189a4a))
+* **kit:** do not count a stale busy line as a busy agent ([#267](https://github.com/xSAVIKx/agent-signals/issues/267)) ([0a2f22e](https://github.com/xSAVIKx/agent-signals/commit/0a2f22e32484642637ce5988e39675b1e08d4fe4))
+* **kit:** do not end the busy wait during a count of screen changes ([#294](https://github.com/xSAVIKx/agent-signals/issues/294)) ([4b24c04](https://github.com/xSAVIKx/agent-signals/commit/4b24c04b496195abf544d56e5839c205e8e9c208))
+* **kit:** give a caution when a throwaway home can read the real settings ([#271](https://github.com/xSAVIKx/agent-signals/issues/271)) ([3c7f57c](https://github.com/xSAVIKx/agent-signals/commit/3c7f57c5e41499d62aacbccb5e3da825fd912fe2))
+* **kit:** give a slow screen read 3 tries in the busy check ([#276](https://github.com/xSAVIKx/agent-signals/issues/276)) ([d062fff](https://github.com/xSAVIKx/agent-signals/commit/d062fffa6058f759814c4fd311838690e224dbee))
+* **kit:** give the watch of a real session on Windows 60 s to end ([#286](https://github.com/xSAVIKx/agent-signals/issues/286)) ([4070ea8](https://github.com/xSAVIKx/agent-signals/commit/4070ea85d1e7f07e3247798863c95ab991f05f4c))
+* **kit:** never report a start when the pane gave up at the recording gate ([#292](https://github.com/xSAVIKx/agent-signals/issues/292)) ([bec14be](https://github.com/xSAVIKx/agent-signals/commit/bec14be9e5734adf00563eaa40fd4d1da5117bb9))
+* **kit:** refuse a cast that shows a root in parts split by control sequences ([#272](https://github.com/xSAVIKx/agent-signals/issues/272)) ([ab19228](https://github.com/xSAVIKx/agent-signals/commit/ab192289b357d5f4f441834deae57c31af1b3c7c))
+* **kit:** use an exclusive lock file for kit trace ([#283](https://github.com/xSAVIKx/agent-signals/issues/283)) ([ffbba0e](https://github.com/xSAVIKx/agent-signals/commit/ffbba0e0262722a77b2baf439e1af7af7af4183d))
+* remove the causes of four flaky tests ([#274](https://github.com/xSAVIKx/agent-signals/issues/274)) ([dc3c8c1](https://github.com/xSAVIKx/agent-signals/commit/dc3c8c10295a00c1e4221ed2ba06cb08a717612f))
+* **scrub:** replace each of two private values that are next to each other ([#288](https://github.com/xSAVIKx/agent-signals/issues/288)) ([fe16a82](https://github.com/xSAVIKx/agent-signals/commit/fe16a82db1db424bf5ff4020f6efa71cca2c460e))
+* **site:** give each page a description that a search engine can show ([#290](https://github.com/xSAVIKx/agent-signals/issues/290)) ([6fecd81](https://github.com/xSAVIKx/agent-signals/commit/6fecd818c0391dd7261a41a7d3b41549bbe5ac79))
+* **tools:** copy the data without cp -R in the sync scripts ([#261](https://github.com/xSAVIKx/agent-signals/issues/261)) ([afc0121](https://github.com/xSAVIKx/agent-signals/commit/afc0121e6f0f9c5f5665d2b9bf94d0b15512ea0c))
+* **tools:** take the home and the machine of a screen description from the run ([#273](https://github.com/xSAVIKx/agent-signals/issues/273)) ([a1fb5f7](https://github.com/xSAVIKx/agent-signals/commit/a1fb5f76543ad80191f8344b4dbe2465ba268ca8))
+* **validate:** refuse macOS temp folder paths ([#256](https://github.com/xSAVIKx/agent-signals/issues/256)) ([8b584a5](https://github.com/xSAVIKx/agent-signals/commit/8b584a56a88b6aa41d166f62742070b456d52d36))
+
+
+### Performance Improvements
+
+* **scrub:** keep the time linear for long indented text ([#289](https://github.com/xSAVIKx/agent-signals/issues/289)) ([916cbe3](https://github.com/xSAVIKx/agent-signals/commit/916cbe31bfb707bf4e06f6a72df4e44566eefb44))
+
 ## [0.31.0](https://github.com/xSAVIKx/agent-signals/compare/corpus-v0.30.0...corpus-v0.31.0) (2026-12-17)
 
 
