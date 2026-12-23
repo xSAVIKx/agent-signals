@@ -60,14 +60,29 @@ expect_code() {
   if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "exit $3, want $2"; fi
 }
 
+# show_text: print the last 60 lines of the input below a "fail:" line. The
+# log of a CI job then holds the cause of a failure that comes one time in
+# many runs.
+show_text() { tail -n 60 | cut -c1-200 | sed 's/^/  | /'; }
+
 # expect_line NAME ERE FILE
 expect_line() {
-  if grep -Eq -- "$2" "$3"; then pass "$1"; else fail "$1" "no line matches: $2"; fi
+  if grep -Eq -- "$2" "$3"; then
+    pass "$1"
+  else
+    fail "$1" "no line matches: $2"
+    if [ -s "$3" ]; then show_text <"$3"; else echo "  | (no text in the file)"; fi
+  fi
 }
 
 # expect_no_line NAME ERE FILE
 expect_no_line() {
-  if grep -Eq -- "$2" "$3"; then fail "$1" "a line matches: $2"; else pass "$1"; fi
+  if grep -Eq -- "$2" "$3"; then
+    fail "$1" "a line matches: $2"
+    grep -En -- "$2" "$3" | show_text
+  else
+    pass "$1"
+  fi
 }
 
 done_tests() { exit "$_fail"; }

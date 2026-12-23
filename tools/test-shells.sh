@@ -15,7 +15,8 @@
 # line, and at the end one line for each shell:
 #   shells: NAME pass=P fail=F exit=N
 # A shell that is not installed prints "shells: NAME missing". Exit code: 0
-# when no case fails and the runner exits 0 for each shell, 1 else.
+# when no case fails and the runner exits 0 for each shell, 1 else. A
+# missing shell gives 1 when the caller names it.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 shells=
@@ -24,6 +25,7 @@ while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
   shift
 done
 [ "${1:-}" = -- ] && shift
+named=$shells
 [ -n "$shells" ] || shells="dash bash zsh busybox mksh ksh yash"
 if [ "$#" -eq 0 ]; then
   set -- "$root"/tools/agent-kit-tests/test-core-*.sh "$root/tools/agent-kit-tests/test-session.sh"
@@ -51,6 +53,7 @@ for s in $shells; do
   exe=$(command -v "$s" 2>/dev/null) || exe=
   if [ -z "$exe" ]; then
     echo "shells: $s missing" >>"$tmp/sum"
+    [ -z "$named" ] || rc=1
     continue
   fi
   bin=$tmp/bin-$s

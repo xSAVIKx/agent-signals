@@ -28,8 +28,11 @@ dep=$w/dep
 mkdir -p "$dep/include" "$dep/lib"
 jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 2)
 
+# Each archive is smaller than 2 MB. On 2026-12-22 one job stayed 43 min in
+# this script, and in one job the DNS did not work for some seconds. So each
+# try has a time limit, and the tries go on for more than one minute.
 get() { # URL SHA256 FILE
-  curl -fsSL --retry 3 -o "$w/$3" "$1"
+  curl -fsSL --connect-timeout 20 --max-time 90 --retry 5 --retry-delay 15 --retry-all-errors -o "$w/$3" "$1"
   echo "$2  $w/$3" | shasum -a 256 -c - >/dev/null || { echo "ci-macos-tmux: bad SHA-256 sum of $1" >&2; exit 1; }
   tar -xzf "$w/$3" -C "$w"
 }

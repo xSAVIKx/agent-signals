@@ -26,7 +26,12 @@ function Expect-Code([string]$Name, [int]$Want, [int]$Got) {
     if ($Want -eq $Got) { Pass $Name } else { Fail $Name "exit $Got, want $Want" }
 }
 function Expect-Line([string]$Name, [string]$Pattern, [string]$File) {
-    if (Select-String -LiteralPath $File -Pattern $Pattern -Quiet) { Pass $Name } else { Fail $Name "no line matches: $Pattern" }
+    if (Select-String -LiteralPath $File -Pattern $Pattern -Quiet) { Pass $Name; return }
+    Fail $Name "no line matches: $Pattern"
+    # The last 60 lines of the file, as show_text in lib.sh does.
+    Get-Content -LiteralPath $File -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object {
+        Write-Output ('  | ' + $_.Substring(0, [Math]::Min(200, $_.Length)))
+    }
 }
 function Complete-Tests {
     Remove-Item -Recurse -Force -LiteralPath $script:T -ErrorAction SilentlyContinue
