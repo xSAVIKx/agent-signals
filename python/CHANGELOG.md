@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.18.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.17.0...python-v0.18.0) (2026-12-23)
+
+
+### Features
+
+* **facts:** add facts 111 to 113 and kit screens of Codex CLI 0.175.0 and 0.178.0 ([#270](https://github.com/xSAVIKx/agent-signals/issues/270)) ([6072ca8](https://github.com/xSAVIKx/agent-signals/commit/6072ca8c26b7484af9d91db163abbc84fd64742c))
+
+
+### Bug Fixes
+
+* **corpus:** record the account name replacement of older Codex CLI screens ([#255](https://github.com/xSAVIKx/agent-signals/issues/255)) ([f16f1b1](https://github.com/xSAVIKx/agent-signals/commit/f16f1b13ad982570b72c853068ec1770ef189a4a))
+
+
+### Performance Improvements
+
+* **python:** read the corpus with the C loader of PyYAML ([#280](https://github.com/xSAVIKx/agent-signals/issues/280)) ([044ebdc](https://github.com/xSAVIKx/agent-signals/commit/044ebdcfd14a2b6316f094682228a0be869368ec))
+
+
+### Documentation
+
+* **facts:** record the Claude Code 2.1.353 dialogs, unsent text, spinner mod and hook keys ([#269](https://github.com/xSAVIKx/agent-signals/issues/269)) ([5aab025](https://github.com/xSAVIKx/agent-signals/commit/5aab025a7121e04c00a80dc1e0345d8b48883ee8))
+* **facts:** record the hooks and records of a 429 turn of Claude Code, Codex CLI and agy ([#258](https://github.com/xSAVIKx/agent-signals/issues/258)) ([843572d](https://github.com/xSAVIKx/agent-signals/commit/843572d48e966bda71ba25ec874592bef86bb56e))
+
 ## [0.17.0](https://github.com/xSAVIKx/agent-signals/compare/python-v0.16.0...python-v0.17.0) (2026-12-17)
 
 
