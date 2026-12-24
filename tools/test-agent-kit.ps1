@@ -4,8 +4,10 @@
 # case and exits 1 when a case fails.
 # KIT_TEST_JOBS=N runs N files at the same time (1 to 9, the default is 1).
 # The slowest files start first. The output of a file comes in one piece, when
-# the file ends. test-windows-real-session.ps1 counts all agents of the
-# machine, so it runs alone, after the other files.
+# the file ends. Some files run alone, after the other files:
+# - test-windows-real-session.ps1 counts all agents of the machine.
+# - test-windows-run.ps1 and test-windows-doctor.ps1 find a run through the
+#   pointer file in the kit folder. "kit start" of another file changes it.
 # Run: pwsh -NoProfile -File tools/test-agent-kit.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -14,12 +16,12 @@ $env:ROOT = $root
 $jobs = if ($env:KIT_TEST_JOBS) { $env:KIT_TEST_JOBS } else { '1' }
 if ($jobs -notmatch '^[1-9]$') { Write-Output "bad KIT_TEST_JOBS: $jobs"; exit 2 }
 $jobs = [int]$jobs
-$slow = @('test-windows-steps-kinds.ps1', 'test-windows-session.ps1', 'test-windows-steps.ps1', 'test-windows-run.ps1')
-$alone = 'test-windows-real-session.ps1'
+$slow = @('test-windows-steps-watch.ps1', 'test-windows-steps-kinds.ps1', 'test-windows-session.ps1', 'test-windows-steps.ps1')
+$alone = @('test-windows-run.ps1', 'test-windows-doctor.ps1', 'test-windows-real-session.ps1')
 $files = @(Get-ChildItem -Path (Join-Path $root 'tools/agent-kit-tests') -Filter 'test-*.ps1')
 $first = @(foreach ($n in $slow) { $files | Where-Object { $_.Name -eq $n } })
-$rest = @($files | Where-Object { $_.Name -notin $slow -and $_.Name -ne $alone })
-$last = @($files | Where-Object { $_.Name -eq $alone })
+$rest = @($files | Where-Object { $_.Name -notin $slow -and $_.Name -notin $alone })
+$last = @($files | Where-Object { $_.Name -in $alone })
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kit-runner-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $failed = @()
@@ -42,8 +44,9 @@ function Show-TestFile($Run) {
 
 $running = @()
 try {
-    foreach ($group in @(, ($first + $rest)) + @(, $last)) {
-        $queue = @($group)
+    foreach ($turn in 'together', 'alone') {
+        $queue = @(if ($turn -eq 'alone') { $last } else { $first + $rest })
+        if ($turn -eq 'alone') { $jobs = 1 }
         while ($queue.Count -gt 0 -or $running.Count -gt 0) {
             while ($queue.Count -gt 0 -and $running.Count -lt $jobs) {
                 $running += Start-TestFile $queue[0]
