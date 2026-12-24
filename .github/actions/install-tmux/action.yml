@@ -1,0 +1,42 @@
+# Installs tmux on a Linux or macOS runner that has none.
+#
+# An Intel Mac builds tmux from source, which took 98 s to 225 s for each job
+# (2026-12-23). So this action keeps the built program in the cache of the
+# repository. The key holds the image and the hash of the build script, so a
+# new version or a new checksum gives a new build. When the cache does not
+# work, the script builds tmux as before.
+#
+# Do not use this action in a job that uses a secret: such a job takes no
+# program from the cache.
+name: Install tmux
+description: Install tmux, with a cache of the Intel macOS build.
+inputs:
+  image:
+    description: The name of the runner image. It is a part of the cache key.
+    required: true
+  apt-limit:
+    description: The time limit of one apt-get call in seconds (CI_APT_LIMIT).
+    default: ""
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'macOS' && runner.arch == 'X64'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      env:
+        # A download that hangs stops after one minute.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+      with:
+        path: ${{ runner.temp }}/tmux-cache
+        key: tmux-${{ inputs.image }}-${{ hashFiles('tools/ci-macos-tmux.sh') }}
+    - shell: sh
+      env:
+        CI_APT_LIMIT: ${{ inputs.apt-limit }}
+        CI_TMUX_CACHE: ${{ runner.temp }}/tmux-cache
+      run: |
+        if command -v tmux >/dev/null; then exit 0; fi
+        if [ "$RUNNER_OS" = macOS ]; then
+          sh tools/ci-macos-tmux.sh
+        else
+          sh tools/ci-apt-install.sh tmux
+        fi

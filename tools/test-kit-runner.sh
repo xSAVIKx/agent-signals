@@ -6,9 +6,11 @@ set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 runner=$root/tools/test-agent-kit.sh
 d=$(mktemp -d) || exit 1
+known="test-steps-watch.sh test-steps-kinds.sh test-trace.sh test-steps-faults.sh test-prompt.sh"
 mkdir "$d/tmp"
 clean() {
-  rm -f "$d/a.sh" "$d/b.sh" "$d/bad.sh" "$d/test-steps.sh" "$d/slow.sh" "$d/out" "$d/slow.pid" "$d/order" "$d/pids.sh" "$d/pids"
+  for f in $known; do rm -f "$d/$f"; done
+  rm -f "$d/a.sh" "$d/b.sh" "$d/bad.sh" "$d/test-steps.sh" "$d/slow.sh" "$d/out" "$d/slow.pid" "$d/order" "$d/pids.sh" "$d/pids" "$d/parts"
   rmdir "$d/tmp" "$d"
 }
 # p is the runner in the background. A signal to this test stops it, and
@@ -69,6 +71,18 @@ run 1 "" "$d/bad.sh" "$d/a.sh"
 check "one job: a failed file gives exit 1" "$?" 1
 run 2 "2/2" "$d/a.sh" "$d/b.sh"
 check "a shard runs only its files" "$(lines)" "== b.sh|pass: b1|pass: b2|"
+# The parts of a list with slow and fast files: each file is in one part,
+# and the slowest file runs first.
+for f in $known; do echo "echo $f >>'$d/order'" >"$d/$f"; done
+: >"$d/parts"
+for s in 1/3 2/3 3/3; do
+  run 1 "$s" "$d/test-prompt.sh" "$d/a.sh" "$d/test-trace.sh" "$d/b.sh" "$d/test-steps-faults.sh" "$d/test-steps-kinds.sh" "$d/test-steps-watch.sh"
+  check "part $s: exit 0" "$?" 0
+  [ "$s" != 1/3 ] || check "the slowest file runs first" "$(head -n 1 "$d/order")" "test-steps-watch.sh"
+  check "part $s holds one of the three slowest files" "$(grep -Ec 'watch|kinds|trace' "$d/order")" 1
+  cat "$d/order" >>"$d/parts"
+done
+check "each file is in one part" "$(sort "$d/parts" | tr '\n' ' ')" "a b $(printf '%s\n' $known | sort | tr '\n' ' ')"
 run 2 "" "$d/a.sh" "$d/b.sh" "$d/test-steps.sh"
 check "three files on two jobs: exit 0" "$?" 0
 check "three files on two jobs: each file ran one time" "$(sort "$d/order" | tr '\n' ' ')" "a b steps "

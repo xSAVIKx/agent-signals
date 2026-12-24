@@ -4,7 +4,8 @@
 # "pass: <name>" or "fail: <name>: <reason>" for each case and exits 1
 # when a case fails.
 # Run: sh tools/test-agent-kit.sh [FILE ...]
-# KIT_TEST_SHARD=I/N runs only file I, I+N, I+2N and so on of the list.
+# The slowest files run first (see seconds_of below).
+# KIT_TEST_SHARD=I/N runs only part I of N. The parts take about the same time.
 # KIT_TEST_JOBS=N runs N files at the same time (1 to 9, the default is 1).
 # The tests sleep most of the time. The output of a file then comes in one
 # piece, when the file ends.
@@ -30,15 +31,45 @@ case $jobs in
   *) echo "bad KIT_TEST_JOBS: $jobs" >&2; exit 2 ;;
 esac
 
-# The files of this shard go back into the arguments.
-k=0
+# seconds_of FILE: about the time that a test file takes on ubuntu-slim with
+# one file at a time (Probes run 51207166520, 2026-12-23). Only the order and
+# the parts use it, so a wrong or missing number costs time and no test.
+seconds_of() {
+  case ${1##*/} in
+    test-steps-watch.sh) echo 195 ;;
+    test-steps-kinds.sh) echo 194 ;;
+    test-trace.sh) echo 178 ;;
+    test-trace-ebpf.sh) echo 163 ;;
+    test-steps.sh) echo 132 ;;
+    test-steps-faults.sh) echo 109 ;;
+    test-trace-states.sh) echo 58 ;;
+    test-core-check.sh | test-session.sh | test-steps-env.sh) echo 43 ;;
+    test-steps-unsent.sh | test-trace-cast.sh | test-steps-operator.sh) echo 37 ;;
+    test-get-wait.sh | test-steps-leak.sh) echo 26 ;;
+    test-fake-model.sh | test-trace-files.sh) echo 16 ;;
+    *) echo 5 ;;
+  esac
+}
+
+# The files of this part, the slowest first, go back into the arguments. Each
+# file goes to the part that has the least time so far. The lines of "order"
+# are "SECONDS INDEX", and a file name does not go through the shell.
 n=$#
-while [ "$k" -lt "$n" ]; do
-  k=$((k + 1))
-  t=$1
-  shift
-  if [ $(((k - 1) % shard_n + 1)) -eq "$shard_i" ]; then set -- "$@" "$t"; fi
-done
+order=$(
+  k=0
+  for t in "$@"; do
+    k=$((k + 1))
+    echo "$(seconds_of "$t") $k"
+  done | sort -k1,1nr -k2,2n |
+    awk -v i="$shard_i" -v n="$shard_n" '{
+      best = 1
+      for (p = 2; p <= n; p++) if (load[p] + 0 < load[best] + 0) best = p
+      load[best] += $1
+      if (best == i) print $2
+    }'
+)
+for k in $order; do eval "set -- \"\$@\" \"\${$k}\""; done
+shift "$n"
 
 if [ "$jobs" = 1 ]; then
   fail=0
@@ -82,40 +113,33 @@ tidy() {
 take() { (set -C; : >"$1") 2>/dev/null; }
 
 # work FILE...: take the next file that no worker took, run it, and print
-# its output. The test-steps files take the longest time, so they go first. On
-# TERM, a worker stops its test file, waits for its end, and ends. A test
-# file stops its processes and deletes its folder on TERM.
+# its output. On TERM, a worker stops its test file, waits for its end, and
+# ends. A test file stops its processes and deletes its folder on TERM.
 work() {
   child=
   stopped=
   trap 'stopped=1; [ -z "$child" ] || kill "$child" 2>/dev/null' TERM
-  for turn in first rest; do
-    i=0
-    for t in "$@"; do
-      i=$((i + 1))
-      case $turn:${t##*/} in
-        first:test-steps*.sh | rest:*) ;;
-        *) continue ;;
-      esac
-      [ -z "$stopped" ] || return 0
-      take "$tmp/$i.take" || continue
-      ROOT=$root sh "$t" >"$tmp/$i.out" 2>&1 &
-      child=$!
-      # A TERM before the line above found no child.
-      [ -z "$stopped" ] || kill "$child" 2>/dev/null
-      rc=0
-      wait "$child" || rc=$?
-      # A TERM ends "wait" before the test file ends.
-      while kill -0 "$child" 2>/dev/null; do wait "$child"; done
-      child=
-      [ -z "$stopped" ] || return 0
-      # One worker prints at a time, so the lines of two files do not mix.
-      while ! take "$tmp/print"; do sleep 0.1; done
-      echo "== ${t##*/}"
-      cat "$tmp/$i.out"
-      rm -f "$tmp/print"
-      echo "$rc" >"$tmp/$i.rc"
-    done
+  i=0
+  for t in "$@"; do
+    i=$((i + 1))
+    [ -z "$stopped" ] || return 0
+    take "$tmp/$i.take" || continue
+    ROOT=$root sh "$t" >"$tmp/$i.out" 2>&1 &
+    child=$!
+    # A TERM before the line above found no child.
+    [ -z "$stopped" ] || kill "$child" 2>/dev/null
+    rc=0
+    wait "$child" || rc=$?
+    # A TERM ends "wait" before the test file ends.
+    while kill -0 "$child" 2>/dev/null; do wait "$child"; done
+    child=
+    [ -z "$stopped" ] || return 0
+    # One worker prints at a time, so the lines of two files do not mix.
+    while ! take "$tmp/print"; do sleep 0.1; done
+    echo "== ${t##*/}"
+    cat "$tmp/$i.out"
+    rm -f "$tmp/print"
+    echo "$rc" >"$tmp/$i.rc"
   done
 }
 

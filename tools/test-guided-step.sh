@@ -4,16 +4,20 @@
 # files, the new transcript records and the agy summaries status, and it
 # stops when no agent session runs. It also runs the step through the
 # one-line start, whose command line holds the agent name.
-# Each step watches for 30 s, so the test takes about 70 s. The checks
-# look for the pid of the stub, not for a count, because a machine can
-# run other processes named agy. The file names must not hold the host
-# name, because the scrub changes it.
+# Each step watches for 30 s, and the two steps run at the same time, so the
+# test takes about 35 s. The checks look for the pid of the stub, not for a
+# count, because a machine can run other processes named agy. The file names
+# must not hold the host name, because the scrub changes it.
 # Run: sh tools/test-guided-step.sh
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 stub_pid=
+clone_pid=
+line_pid=
 cleanup() {
+  # A step in the background ends by itself, 30 s at most.
+  for p in $clone_pid $line_pid; do wait "$p" 2>/dev/null; done
   [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null
   rm -rf "$tmp"
 }
@@ -81,9 +85,18 @@ HOME=$fake "$tmp/bin/agy" &
 stub_pid=$!
 sleep 1
 
+# The two watches run at the same time, each in its own folder.
 # 2. The step in a clone.
-printf '\n' | HOME=$fake sh "$root/probes/run.sh" --guided permission agy >/dev/null 2>&1
-f=$(ls agent-signals-probe-*.txt 2>/dev/null | head -n 1)
+mkdir -p "$tmp/clone" "$tmp/line"
+(cd "$tmp/clone" && printf '\n' | HOME=$fake sh "$root/probes/run.sh" --guided permission agy >/dev/null 2>&1) &
+clone_pid=$!
+# 3. The step through the one-line start: the kit must not count itself.
+(cd "$tmp/line" && cat "$root/probes/kit.sh" | HOME=$fake AGENT_SIGNALS_URL="file://$tmp/kit.tar.gz" sh -s -- --guided permission agy >/dev/null 2>&1) &
+line_pid=$!
+wait "$clone_pid"
+wait "$line_pid"
+
+f=$(ls "$tmp"/clone/agent-signals-probe-*.txt 2>/dev/null | head -n 1)
 if [ -z "$f" ]; then
   echo "fail: the step in a clone wrote no file"
   fail=1
@@ -98,9 +111,7 @@ else
   [ -n "${KEEP:-}" ] && cp "$f" "$KEEP"; rm -f "$f"
 fi
 
-# 3. The step through the one-line start: the kit must not count itself.
-cat "$root/probes/kit.sh" | HOME=$fake AGENT_SIGNALS_URL="file://$tmp/kit.tar.gz" sh -s -- --guided permission agy >/dev/null 2>&1
-f=$(ls agent-signals-probe-*.txt 2>/dev/null | head -n 1)
+f=$(ls "$tmp"/line/agent-signals-probe-*.txt 2>/dev/null | head -n 1)
 if [ -z "$f" ]; then
   echo "fail: the step through the one-line start wrote no file"
   fail=1

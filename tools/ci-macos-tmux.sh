@@ -7,6 +7,8 @@
 # /usr/local/bin, the folder of Homebrew on x86_64, which is in PATH. A
 # path outside the home folder keeps the "tool: tmux" line of kit doctor
 # the same as with Homebrew.
+# With CI_TMUX_CACHE=DIR, the build goes to DIR/tmux too, and the next run
+# installs that file when it starts and has the right version.
 # Run: sh tools/ci-macos-tmux.sh
 set -eu
 if command -v tmux >/dev/null; then exit 0; fi
@@ -21,6 +23,13 @@ UTF8PROC_V=2.12.0
 TMUX_SHA=e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e
 LIBEVENT_SHA=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
 UTF8PROC_SHA=a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb
+
+kept=${CI_TMUX_CACHE:+$CI_TMUX_CACHE/tmux}
+if [ -n "$kept" ] && [ -x "$kept" ] && [ "$("$kept" -V 2>/dev/null)" = "tmux $TMUX_V" ]; then
+  sudo install -m 0755 "$kept" /usr/local/bin/tmux
+  echo "$(/usr/local/bin/tmux -V), from the cache"
+  exit 0
+fi
 
 w=$(mktemp -d)
 trap 'rm -rf "${w:?}"' EXIT
@@ -54,3 +63,7 @@ get "https://github.com/tmux/tmux/releases/download/$TMUX_V/tmux-$TMUX_V.tar.gz"
   { tail -40 "$w/tmux.log" >&2; exit 1; }
 sudo install -m 0755 "$w/tmux-$TMUX_V/tmux" /usr/local/bin/tmux
 /usr/local/bin/tmux -V
+if [ -n "$kept" ]; then
+  mkdir -p "$CI_TMUX_CACHE"
+  cp "$w/tmux-$TMUX_V/tmux" "$kept"
+fi
