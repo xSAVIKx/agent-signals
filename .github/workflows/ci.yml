@@ -106,8 +106,8 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck
-        run: |
-          git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=warning
+        # All tracked shell scripts, in 5 processes.
+        run: sh tools/check.sh shellcheck
       # Some Python scripts never run in CI, for example
       # tools/make-limit-fixtures.py. This step compiles each tracked
       # Python file, so a syntax error fails CI. The byte code goes to

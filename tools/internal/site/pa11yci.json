@@ -4,7 +4,7 @@
     "standard": "WCAG2AA",
     "levelCapWhenNeedsReview": "warning",
     "timeout": 60000,
-    "concurrency": 1,
+    "concurrency": 4,
     "chromeLaunchConfig": {
       "args": ["--no-sandbox"]
     }

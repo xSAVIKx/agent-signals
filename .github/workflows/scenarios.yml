@@ -135,13 +135,9 @@ jobs:
         with:
           enable-cache: false
       - name: Install tmux
-        run: |
-          if command -v tmux >/dev/null; then exit 0; fi
-          if [ "$RUNNER_OS" = macOS ]; then
-            sh tools/ci-macos-tmux.sh
-          else
-            sh tools/ci-apt-install.sh tmux
-          fi
+        uses: ./.github/actions/install-tmux
+        with:
+          image: ${{ matrix.os }}
       - name: Add the user folders to PATH
         run: |
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
@@ -538,13 +534,9 @@ jobs:
         with:
           enable-cache: false
       - name: Install tmux
-        run: |
-          if command -v tmux >/dev/null; then exit 0; fi
-          if [ "$RUNNER_OS" = macOS ]; then
-            sh tools/ci-macos-tmux.sh
-          else
-            sh tools/ci-apt-install.sh tmux
-          fi
+        uses: ./.github/actions/install-tmux
+        with:
+          image: ${{ matrix.os }}
       - name: Add the user folders to PATH
         run: echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       # The agents of steps.tsv, with the install commands of
